@@ -77,8 +77,8 @@ func TestManPagerDoesNotRetryAfterStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = out.Close() }()
-	if started, err := showWithPager("manual\n", out); !started || err == nil {
-		t.Fatalf("paginador iniciado: %v, erro: %v", started, err)
+	if err := showWithLess("manual\n", out); err == nil || !strings.Contains(err.Error(), "less") {
+		t.Fatalf("erro inesperado do paginador: %v", err)
 	}
 	content, err := os.ReadFile(out.Name())
 	if err != nil || string(content) != "manual\n" {
@@ -170,20 +170,24 @@ func TestManOutputAndHelp(t *testing.T) {
 	if err := Run(t.Context(), []string{"man"}, nil, &out, io.Discard); err != nil || out.String() != manual {
 		t.Fatalf("man devolveu %v, %q", err, out.String())
 	}
-	for _, path := range []string{"files", "files cp", "admin bucket-access grant"} {
-		var page bytes.Buffer
+	for _, path := range []string{"files", "files cp", "admin bucket-access grant", "-h", "--help"} {
 		args := append([]string{"man"}, strings.Fields(path)...)
+		if err := Run(t.Context(), args, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "sem argumentos") {
+			t.Errorf("man %s: erro inesperado: %v", path, err)
+		}
+	}
+	for _, path := range []string{"files cp", "admin bucket-access grant"} {
+		var page bytes.Buffer
+		args := append(strings.Fields(path), "-h")
 		if err := Run(t.Context(), args, nil, &page, io.Discard); err != nil {
 			t.Fatal(err)
 		}
-		for _, expected := range []string{"Uso:", "Exemplos", "qumulo-cli " + path + " "} {
-			if !strings.Contains(page.String(), expected) {
-				t.Errorf("man %s: falta %q", path, expected)
-			}
+		if !strings.Contains(page.String(), "Uso: qumulo-cli "+path+" ") || strings.Contains(page.String(), manSeparator) {
+			t.Errorf("%s -h: saída inesperada: %q", path, page.String())
 		}
 	}
-	if err := Run(t.Context(), []string{"man", "files", "inexistente"}, nil, io.Discard, io.Discard); err == nil {
-		t.Fatal("man aceitou um comando desconhecido")
+	if candidates := completionCandidates([]string{"man"}, "-"); len(candidates) != 0 {
+		t.Errorf("man sugere argumentos: %v", candidates)
 	}
 	var help bytes.Buffer
 	if err := Run(t.Context(), nil, nil, &help, io.Discard); err != nil || !strings.Contains(help.String(), "man ") {

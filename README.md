@@ -232,13 +232,16 @@ As variáveis `QQ_*` têm precedência sobre os valores do perfil.
 
 ## Manual com exemplos
 
-`man` abre o manual completo, com exemplos de todos os comandos, num paginador
-(`less` ou `more`). Fora de um terminal, escreve o texto na saída padrão.
+`qumulo-cli man` abre o manual completo da aplicação no `less`, com explicações
+e exemplos de todos os comandos. O comando é executado sem argumentos.
+Fora de um terminal, escreve o manual na saída padrão.
+
+Use `-h` no subcomando para consultar rapidamente a sintaxe e as opções.
 
 ```sh
 qumulo-cli man
-qumulo-cli man files cp
-qumulo-cli man admin bucket-access grant
+qumulo-cli files cp -h
+qumulo-cli admin bucket-access grant -h
 ```
 
 ## Autocomplete

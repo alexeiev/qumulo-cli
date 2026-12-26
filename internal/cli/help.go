@@ -111,7 +111,7 @@ var rootCommands = []commandHelp{
 	{"configure", "Configurar ou consultar a ligação", "Usa a ligação existente ou abre o formulário se não encontrar um servidor. Lê QQ_SERVER, QQ_USER, QQ_PORT e QQ_CA do ambiente. Para autenticar sem terminal, injete QQ_PASSWORD ou QQ_TOKEN. QQ_PASSWORD é usado diretamente e não é guardado no perfil. No formulário em terminal, pode optar por guardar a palavra-passe com entrada oculta. Use --password-stdin para guardar a palavra-passe num perfil novo ou existente. Indique --host e --user se ainda faltarem no perfil.\n\nSubcomandos:\n  list  Mostrar a configuração efetiva com credenciais mascaradas.\n  s3    Configurar o endpoint e a identidade S3."},
 	{"api", "Chamar a API REST", "Envia um pedido HTTP a um endpoint versionado no cluster configurado. A resposta é escrita em stdout."},
 	{"completion", "Gerar o script de autocomplete da shell", ""},
-	{"man", "Mostrar o manual completo com exemplos", "Mostra o manual completo, com exemplos de todos os comandos. Usa less ou more num terminal."},
+	{"man", "Mostrar o manual completo com exemplos", "Abre o manual completo no less num terminal. O comando man não recebe argumentos."},
 	{"update", "Procurar e instalar uma atualização da CLI", "Compara a versão instalada com a última release estável no GitHub e pede confirmação antes de substituir o executável em uso."},
 }
 
