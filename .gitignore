@@ -1,0 +1,10 @@
+/bin/
+/coverage.out
+/dist/
+/dist-simulada/
+__pycache__/
+
+# Ficheiros locais do runtime Multica
+/.agent_context/
+/.multica/
+/AGENTS.md

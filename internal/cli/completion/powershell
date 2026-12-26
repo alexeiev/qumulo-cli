@@ -1,0 +1,17 @@
+Register-ArgumentCompleter -Native -CommandName @COMMANDS@ -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $executable = $commandAst.GetCommandName()
+    if (!$executable) { return }
+    $previous = @($commandAst.CommandElements |
+        Select-Object -Skip 1 |
+        Where-Object { $_.Extent.EndOffset -lt $cursorPosition } |
+        ForEach-Object { $_.Extent.Text })
+
+    & $executable __complete --describe "prefix=$wordToComplete" @previous 2>$null |
+        ForEach-Object {
+            $candidate, $description = $_ -split "`t", 2
+            $kind = if ($candidate.StartsWith('-')) { 'ParameterName' } else { 'ParameterValue' }
+            if (!$description) { $description = $candidate }
+            [System.Management.Automation.CompletionResult]::new($candidate, $candidate, $kind, $description)
+        }
+}

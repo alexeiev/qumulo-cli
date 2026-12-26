@@ -1,0 +1,25 @@
+_qumulo_cli_complete() {
+    local candidate description i width=0
+    local prefix=${COMP_WORDS[COMP_CWORD]}
+    local -a descriptions
+    COMPREPLY=()
+    while IFS=$'\t' read -r candidate description; do
+        COMPREPLY+=("$candidate")
+        descriptions+=("$description")
+        if (( ${#candidate} > width )); then
+            width=${#candidate}
+        fi
+    done < <(command "${COMP_WORDS[0]}" __complete --describe "prefix=$prefix" "${COMP_WORDS[@]:1:COMP_CWORD-1}" 2>/dev/null)
+
+    # Readline requests the list on the second Tab (COMP_TYPE 63).
+    if (( COMP_TYPE == 63 && ${#COMPREPLY[@]} > 1 )) && type compopt >/dev/null 2>&1; then
+        printf '\n'
+        for ((i = 0; i < ${#COMPREPLY[@]}; i++)); do
+            printf '%-*s  -- %s\n' "$width" "${COMPREPLY[i]}" "${descriptions[i]}"
+        done
+        # The menu was already printed. Leave the input unchanged.
+        compopt +o default -o nospace
+        COMPREPLY=("$prefix")
+    fi
+}
+complete -o default -F _qumulo_cli_complete @COMMANDS@

@@ -1,0 +1,9 @@
+function __qumulo_cli_complete
+    set -l words (commandline -opc)
+    set -l prefix (commandline -ct)
+    command $words[1] __complete --describe "prefix=$prefix" $words[2..-1] 2>/dev/null
+end
+
+for _qumulo_cli_command in @COMMANDS@
+    complete -c $_qumulo_cli_command -a '(__qumulo_cli_complete)'
+end

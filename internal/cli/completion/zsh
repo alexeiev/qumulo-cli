@@ -1,0 +1,23 @@
+# Load compinit when the user's profile has not already set up completion.
+if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit
+    compinit -i
+fi
+
+_qumulo_cli_complete() {
+    emulate -L zsh
+    local -a rows candidates
+    local row name description
+    rows=(${(f)"$(command "${words[1]}" __complete --describe "prefix=$PREFIX" "${(@)words[2,CURRENT-1]}" 2>/dev/null)"})
+    for row in "${rows[@]}"; do
+        name=${row%%$'\t'*}
+        description=${row#*$'\t'}
+        candidates+=("$name:$description")
+    done
+    if (( ${#candidates} )); then
+        _describe 'comandos e opções' candidates
+    else
+        _files
+    fi
+}
+compdef _qumulo_cli_complete @COMMANDS@
