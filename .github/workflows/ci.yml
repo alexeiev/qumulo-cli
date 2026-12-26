@@ -85,7 +85,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
         run: |
-          docker buildx build --load --build-arg "RELEASE_TAG=$RELEASE_TAG" \
+          docker buildx build --file container/Dockerfile --load --build-arg "RELEASE_TAG=$RELEASE_TAG" \
             --tag "qumulo-cli-ci:$RELEASE_TAG" .
           version=$(docker run --rm --read-only --user 1001230000:0 \
             "qumulo-cli-ci:$RELEASE_TAG" --version)
@@ -138,10 +138,9 @@ jobs:
             echo "::error::Defina DOCKERHUB_REPOSITORY no formato namespace/repositório."
             exit 1
           fi
-          sed -n '/^<!-- dockerhub:start -->$/,/^<!-- dockerhub:end -->$/{ /^<!-- dockerhub:/d; p; }' README.md \
-            | sed "s#docker.io/namespace/qumulo-cli#docker.io/$DOCKERHUB_REPOSITORY#g" \
-            > dockerhub-overview.md
-          test -s dockerhub-overview.md
+          sed "s#docker.io/namespace/qumulo-cli#docker.io/$DOCKERHUB_REPOSITORY#g" \
+            container/README.md > "${RUNNER_TEMP}/dockerhub-overview.md"
+          test -s "${RUNNER_TEMP}/dockerhub-overview.md"
 
       - name: Obter e verificar os assets da release desta tag
         env:
@@ -164,7 +163,7 @@ jobs:
           fi
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
           docker buildx create --name release --driver docker-container
-          docker buildx build --builder release --platform linux/amd64,linux/arm64 --push \
+          docker buildx build --file container/Dockerfile --builder release --platform linux/amd64,linux/arm64 --push \
             --build-arg "RELEASE_TAG=$GITHUB_REF_NAME" \
             --tag "docker.io/$DOCKERHUB_REPOSITORY:$GITHUB_REF_NAME" .
 
@@ -174,4 +173,4 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ env.DOCKERHUB_REPOSITORY }}
-          readme-filepath: dockerhub-overview.md
+          readme-filepath: ${{ runner.temp }}/dockerhub-overview.md
