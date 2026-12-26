@@ -2,7 +2,8 @@
 
 [![Licença GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![CI](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml)
-[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-ceievfa%2Fqumulo--cli-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/ceievfa/qumulo-cli)
+[![Downloads das releases](https://img.shields.io/github/downloads/alexeiev/qumulo-cli/total?color=orange)](https://github.com/alexeiev/qumulo-cli/releases)
+[![Pulls do Docker Hub](https://img.shields.io/docker/pulls/ceievfa/qumulo-cli?label=Docker%20Hub%20pulls&logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/ceievfa/qumulo-cli)
 
 CLI em Go para gerir ficheiros e consultar um cluster Qumulo Core por HTTPS.
 Inclui os comandos do script Python e acesso direto à API REST para administrar
