@@ -105,7 +105,7 @@ func updateCLI(ctx context.Context, client *http.Client, current string, executa
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("ler a confirmação: %w", err)
 	}
-	if reply := strings.ToLower(strings.TrimSpace(string(answer))); err != nil || (reply != "s" && reply != "sim") {
+	if reply := strings.ToLower(strings.TrimSpace(string(answer))); reply != "s" && reply != "sim" {
 		_, err := fmt.Fprintln(out, "Atualização cancelada.")
 		return err
 	}
