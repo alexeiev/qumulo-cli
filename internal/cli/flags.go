@@ -30,7 +30,7 @@ func commandFlags(command, invocation string) (*pflag.FlagSet, *commandOptions, 
 			rootKey: flags.String("root", "", "Raiz de ficheiros mapeada por s3://"),
 			caKey:   flags.String("ca-file", "", "Certificado PEM da CA privada"),
 		}
-	case "configure list", "configure s3", "logout", "login":
+	case "configure list", "configure s3", "logout", "login", "update":
 	case "admin user create", "admin bucket create", "admin access-key create", "admin bucket-access grant", "admin bucket-access acl":
 		usage = opts.admin.registerFlags(command, flags)
 	case "ls":
