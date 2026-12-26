@@ -49,13 +49,21 @@ detect_platform() {
 
 cleanup() {
     if [[ -n "$staged" ]]; then
-        rm -f -- "$staged"
+        write_destination rm -f -- "$staged"
     fi
     rm -rf -- "$scratch"
 }
 
+write_destination() {
+    if [[ "$use_sudo" == yes ]]; then
+        sudo "$@"
+    else
+        "$@"
+    fi
+}
+
 main() {
-    local install_dir="" tag="" latest_url url asset expected actual installed_version
+    local install_dir=/usr/local/bin tag="" latest_url url asset expected actual installed_version
     local repo=https://github.com/alexeiev/qumulo-cli
     while (( $# )); do
         case "$1" in
@@ -72,15 +80,13 @@ main() {
             --version=*) tag=${1#*=}; [[ -n "$tag" ]] || die "Falta o valor de --version." ;;
             -h|--help)
                 printf '%s\n' 'Uso: install.sh [--dir DIRETÓRIO] [--version vX.Y.Z]' \
-                    'Instala a última release estável em ~/.local/bin por padrão.'
+                    'Instala a última release estável em /usr/local/bin por padrão.'
                 return 0
                 ;;
             *) die "Opção desconhecida: $1" ;;
         esac
         shift
     done
-    install_dir=${install_dir:-"${HOME:?Defina HOME ou indique --dir}/.local/bin"}
-
     detect_platform
     command -v curl >/dev/null 2>&1 || die "É necessário instalar curl."
     command -v tar >/dev/null 2>&1 || die "É necessário instalar tar."
@@ -106,6 +112,7 @@ main() {
     # These paths remain in scope when the EXIT trap runs, even after main returns.
     scratch=$(mktemp -d)
     staged=
+    use_sudo=no
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
@@ -120,15 +127,22 @@ main() {
     [[ "${actual%% *}" == "$expected" ]] || die "SHA-256 divergente para $asset."
 
     [[ "$(tar -tzf "$scratch/$asset")" == qumulo-cli ]] || die "Conteúdo inesperado em $asset."
-    mkdir -p -- "$install_dir" || die "Não foi possível criar $install_dir."
+    if [[ "$install_dir" == /usr/local/bin && $EUID -ne 0 && ! -w "$install_dir" ]]; then
+        command -v sudo >/dev/null 2>&1 ||
+            die "É necessário acesso de escrita a $install_dir. Use sudo ou indique um destino gravável com --dir."
+        use_sudo=yes
+    fi
+    write_destination mkdir -p -- "$install_dir" || die "Não foi possível criar $install_dir. Verifique as permissões ou use --dir."
     install_dir=$(cd -- "$install_dir" && pwd -P) || die "Não foi possível abrir $install_dir."
     [[ ! -d "$install_dir/qumulo-cli" ]] || die "O destino qumulo-cli é um diretório."
-    staged=$(mktemp "$install_dir/.qumulo-cli.XXXXXX")
-    tar -xOzf "$scratch/$asset" qumulo-cli > "$staged" || die "Falha ao extrair $asset."
-    chmod 0755 "$staged"
+    staged=$(write_destination mktemp "$install_dir/.qumulo-cli.XXXXXX") ||
+        die "Não foi possível escrever em $install_dir. Verifique as permissões ou use --dir."
+    tar -xOzf "$scratch/$asset" qumulo-cli | write_destination tee "$staged" > /dev/null ||
+        die "Falha ao extrair $asset."
+    write_destination chmod 0755 "$staged"
     installed_version=$("$staged" --version) || die "O binário de $asset não executa neste sistema."
     [[ "$installed_version" == "${tag#v}" ]] || die "A versão do binário diverge da tag $tag."
-    mv -f -- "$staged" "$install_dir/qumulo-cli" || die "Falha ao substituir o executável."
+    write_destination mv -f -- "$staged" "$install_dir/qumulo-cli" || die "Falha ao substituir o executável."
     staged=
 
     printf 'Qumulo CLI %s instalada em %s/qumulo-cli\n' "$tag" "$install_dir"

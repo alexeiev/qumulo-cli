@@ -60,7 +60,7 @@ class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def run_checks(tag, assets, root, release):
+def run_checks(tag, assets, root, release, system_install):
     os_name = {"Darwin": "darwin", "Linux": "linux"}[os.uname().sysname]
     arch = {"x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}[os.uname().machine]
     filename = f"qumulo-cli-{tag}-{os_name}-{arch}.tar.gz"
@@ -108,9 +108,16 @@ def run_checks(tag, assets, root, release):
                TEST_CURL=curl, TEST_UNAME=uname, TEST_CERT=str(root / "cert.pem"),
                TEST_PORT=str(release.server_port))
     installer_url = f"https://github.com{REPOSITORY}/download/{tag}/install.sh"
+    install_dir = Path("/usr/local/bin") if system_install else root / "bin"
+    binary = install_dir / "qumulo-cli"
+    if os.path.lexists(binary):
+        raise SystemExit(f"O teste requer um destino livre: {binary}")
+    staged_before = set(install_dir.glob(".qumulo-cli.*"))
 
     def install(*args, expected_error=None, pipe=False, **overrides):
         release.requests.clear()
+        if not system_install and not any(arg == "--dir" for arg in args):
+            args = (*args, "--dir", str(install_dir))
         if pipe:
             command = ["bash", "-o", "pipefail", "-c",
                        'curl -fsSL "$0" | bash -s -- "$@"', installer_url, *args]
@@ -130,7 +137,6 @@ def run_checks(tag, assets, root, release):
     with tarfile.open(assets / filename) as archive:
         assert archive.getnames() == ["qumulo-cli"]
         expected_binary = archive.extractfile("qumulo-cli").read()
-    binary = home / ".local/bin/qumulo-cli"
     assert binary.read_bytes() == expected_binary
     assert subprocess.check_output([binary, "--version"], text=True).strip() == tag[1:]
 
@@ -168,14 +174,15 @@ def run_checks(tag, assets, root, release):
     release.tag, release.assets = wrong_tag, wrong_assets
     install(expected_error="A versão do binário diverge")
     assert binary.read_bytes() == expected_binary
-    assert list(binary.parent.iterdir()) == [binary]
+    assert set(install_dir.glob(".qumulo-cli.*")) == staged_before
     print(f"Release simulada validada em {os_name}/{arch} ({tag}).")
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit(f"Uso: {sys.argv[0]} vX.Y.Z DIRETÓRIO_DOS_ASSETS")
+    if len(sys.argv) != 3 and sys.argv[3:] != ["--system"]:
+        raise SystemExit(f"Uso: {sys.argv[0]} vX.Y.Z DIRETÓRIO_DOS_ASSETS [--system]")
     tag, assets = sys.argv[1], Path(sys.argv[2]).resolve()
+    system_install = sys.argv[3:] == ["--system"]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         config = root / "openssl.cnf"
@@ -196,7 +203,7 @@ def main():
             server = threading.Thread(target=release.serve_forever)
             server.start()
             try:
-                run_checks(tag, assets, root, release)
+                run_checks(tag, assets, root, release, system_install)
             finally:
                 release.shutdown()
                 server.join()

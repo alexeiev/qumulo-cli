@@ -6,15 +6,18 @@ recursos adicionais.
 
 ## Instalar a partir de uma release
 
-Num terminal Bash ou Zsh, instale a última release estável em `~/.local/bin`.
+Num terminal Bash ou Zsh, instale a última release estável em `/usr/local/bin`.
 O instalador requer Bash 3.2 ou posterior, curl, tar e `sha256sum` ou `shasum`.
 
 ```sh
 set -o pipefail
 curl -fsSL https://github.com/alexeiev/qumulo-cli/releases/latest/download/install.sh | bash
-export PATH="$HOME/.local/bin:$PATH"
 qumulo-cli --version
 ```
+
+Se o diretório padrão exigir permissões de administrador, o instalador usa
+`sudo` apenas para escrever nesse diretório. Use `--dir "$HOME/.local/bin"`
+para instalar no seu perfil com as permissões habituais.
 
 Para fixar uma versão e escolher o diretório de instalação, substitua
 `vX.Y.Z` por uma tag publicada e use um diretório onde tenha permissão de escrita.
@@ -28,8 +31,8 @@ O instalador seleciona AMD64 ou ARM64 em Linux (kernel 3.2 ou posterior) e
 macOS (13 ou posterior). Num Mac Apple Silicon, seleciona ARM64 mesmo num
 terminal sob Rosetta. Antes de substituir um executável existente, valida
 o SHA-256 do arquivo e executa `--version` no binário descarregado para
-confirmar que corre no sistema e corresponde à tag. A instalação dispensa
-`sudo`. Os requisitos de sistema seguem o Go 1.27.
+confirmar que corre no sistema e corresponde à tag. Os requisitos de sistema
+seguem o Go 1.27.
 [Go em Linux](https://go.dev/wiki/Linux) · [Go 1.27 em macOS](https://go.dev/doc/go1.27#darwin)
 
 ## CI e contrato de distribuição

@@ -24,7 +24,7 @@ import (
 )
 
 // Release builds set version from the Git tag via the Go linker.
-var version = "0.2.0"
+var version = "0.2.1"
 
 const interruptedRemoteTransfer = "Uma transferência interrompida para o cluster pode deixar o ficheiro remoto vazio ou parcial."
 
