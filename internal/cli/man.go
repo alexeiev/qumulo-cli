@@ -173,9 +173,11 @@ func showWithPager(content string, out *os.File) bool {
 		}
 		cmd := exec.Command(path, pager[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(content), out, os.Stderr
-		if cmd.Run() == nil {
-			return true
+		if err := cmd.Start(); err != nil {
+			continue
 		}
+		_ = cmd.Wait()
+		return true
 	}
 	return false
 }
