@@ -20,7 +20,7 @@ o objeto no Qumulo. A listagem também exige autorização para listar o bucket.
 
 ```sh
 docker run --rm --env-file qumulo-s3.env \
-  docker.io/namespace/qumulo-cli:vX.Y.Z s3 ls s3://meu-bucket/relatorios/
+  docker.io/ceievfa/qumulo-cli:vX.Y.Z s3 ls s3://meu-bucket/relatorios/
 ```
 
 Para confiar numa CA privada, monte um bundle PEM de CAs confiáveis e aponte
@@ -48,7 +48,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: qumulo-cli
-          image: docker.io/namespace/qumulo-cli:vX.Y.Z
+          image: docker.io/ceievfa/qumulo-cli:vX.Y.Z
           args: ["s3", "download", "s3://meu-bucket/relatorios/relatorio.pdf", "/dados/relatorio.pdf"]
           envFrom:
             - secretRef:

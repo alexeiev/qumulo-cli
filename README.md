@@ -10,7 +10,6 @@ Num terminal Bash ou Zsh, instale a última release estável em `/usr/local/bin`
 O instalador requer Bash 3.2 ou posterior, curl, tar e `sha256sum` ou `shasum`.
 
 ```sh
-set -o pipefail
 curl -fsSL https://github.com/alexeiev/qumulo-cli/releases/latest/download/install.sh | bash
 qumulo-cli --version
 ```
@@ -85,8 +84,6 @@ python3 scripts/test-install.py v9.8.7 dist-simulada
 A imagem Red Hat UBI 9 Minimal usa `qumulo-cli` como entrypoint e segue a tag
 da release para Linux AMD64 e ARM64. O guia da imagem inclui as
 [variáveis S3 e um exemplo de Job do OpenShift](container/README.md).
-As [instruções de publicação no Docker Hub](container/PUBLISHING.md)
-cobrem a configuração do CI e a edição da página.
 
 ## Compilar e ligar ao cluster
 
@@ -196,9 +193,7 @@ palavra-passe guardada do perfil local.
 | `QQ_CONFIG` | Caminho para o perfil local | `~/.config/qumulo-cli/config.json` |
 | `QQ_TIMEOUT` | Tempo máximo de cada pedido, incluindo a transferência | `30m` |
 
-As variáveis `QQ_*` têm precedência sobre as equivalentes legadas
-`QUMULO_*`, seguidas pelo perfil. Atalhos como `qumulo-cli ls` continuam
-disponíveis para scripts existentes.
+As variáveis `QQ_*` têm precedência sobre os valores do perfil.
 
 ## Manual com exemplos
 
@@ -261,8 +256,6 @@ no mesmo ficheiro remoto.
 Uma transferência interrompida para o cluster com `upload` ou `cp` pode deixar
 o ficheiro remoto vazio ou parcial. Se a transferência falhar após criar uma
 entrada, a CLI preserva a entrada e indica o seu caminho no erro.
-
-O antigo `files rm` foi retirado. Para remover um objeto pelo protocolo S3, use `s3 rm`.
 
 ## Objetos pelo protocolo S3
 

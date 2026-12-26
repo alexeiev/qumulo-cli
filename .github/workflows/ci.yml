@@ -138,7 +138,7 @@ jobs:
             echo "::error::Defina DOCKERHUB_REPOSITORY no formato namespace/repositório."
             exit 1
           fi
-          sed "s#docker.io/namespace/qumulo-cli#docker.io/$DOCKERHUB_REPOSITORY#g" \
+          sed "s#docker.io/ceievfa/qumulo-cli#docker.io/$DOCKERHUB_REPOSITORY#g" \
             container/README.md > "${RUNNER_TEMP}/dockerhub-overview.md"
           test -s "${RUNNER_TEMP}/dockerhub-overview.md"
 
