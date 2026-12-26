@@ -1,5 +1,12 @@
 # Qumulo CLI
 
+[![Última release](https://img.shields.io/github/v/release/alexeiev/qumulo-cli?label=version&color=blue)](https://github.com/alexeiev/qumulo-cli/releases/latest)
+[![Licença GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+[![Versão do Go](https://img.shields.io/github/go-mod/go-version/alexeiev/qumulo-cli)](go.mod)
+[![CI](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml)
+[![Downloads das releases](https://img.shields.io/github/downloads/alexeiev/qumulo-cli/total?color=orange)](https://github.com/alexeiev/qumulo-cli/releases)
+[![Pulls do Docker Hub](https://img.shields.io/docker/pulls/ceievfa/qumulo-cli?label=Docker%20Hub%20pulls&logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/ceievfa/qumulo-cli)
+
 CLI em Go para gerir ficheiros e consultar um cluster Qumulo Core por HTTPS.
 Inclui os comandos do script Python e acesso direto à API REST para administrar
 recursos adicionais.
@@ -10,7 +17,6 @@ Num terminal Bash ou Zsh, instale a última release estável em `/usr/local/bin`
 O instalador requer Bash 3.2 ou posterior, curl, tar e `sha256sum` ou `shasum`.
 
 ```sh
-set -o pipefail
 curl -fsSL https://github.com/alexeiev/qumulo-cli/releases/latest/download/install.sh | bash
 qumulo-cli --version
 ```
@@ -37,10 +43,11 @@ seguem o Go 1.27.
 
 ## CI e contrato de distribuição
 
-A CI corre em pull requests, pushes para ramos e pushes de tags `v*.*.*`.
+A CI corre em pull requests para `dev` e `main`, pushes para ramos e pushes de tags `v*.*.*`.
 Executa `go test -race -count=1 ./...` e `go vet ./...`, gera os assets
 e testa a instalação em Linux e macOS, cada um em AMD64 e ARM64. Os
-testes usam HTTPS local e dispensam credenciais de cluster.
+testes usam HTTPS local e dispensam credenciais de cluster. Para PRs, a CI
+também valida o diff e corre Golangci-lint, Govulncheck e CodeQL.
 
 Para publicar, substitua `vX.Y.Z` pela versão a publicar e `COMMIT` pela
 referência de um commit integrado no ramo padrão.
@@ -62,8 +69,9 @@ precisa de estar disponível publicamente para a instalação por curl.
 | `qumulo-cli-vX.Y.Z-linux-arm64.tar.gz` | Linux ARM64 |
 | `qumulo-cli-vX.Y.Z-darwin-amd64.tar.gz` | macOS Intel |
 | `qumulo-cli-vX.Y.Z-darwin-arm64.tar.gz` | macOS Apple Silicon |
-| `checksums.txt` | SHA-256 dos quatro arquivos e de `install.sh`. Uma linha por ficheiro, com 64 dígitos hexadecimais minúsculos, dois espaços e o nome do asset. |
+| `checksums.txt` | SHA-256 dos quatro arquivos, de `install.sh` e de `LICENSE`. Uma linha por ficheiro, com 64 dígitos hexadecimais minúsculos, dois espaços e o nome do asset. |
 | `install.sh` | Instalador Bash desta release |
+| `LICENSE` | Texto da licença GNU GPL v3 |
 
 Cada `.tar.gz` contém um único executável `qumulo-cli` na raiz.
 `qumulo-cli --version` devolve `X.Y.Z`, sem o prefixo `v`. A versão estável
@@ -79,6 +87,12 @@ O teste requer Python 3.10+ e OpenSSL, além das dependências do instalador.
 bash scripts/build-release.sh v9.8.7 dist-simulada
 python3 scripts/test-install.py v9.8.7 dist-simulada
 ```
+
+## Executar em container
+
+A imagem Red Hat UBI 9 Minimal usa `qumulo-cli` como entrypoint e segue a tag
+da release para Linux AMD64 e ARM64. O guia da imagem inclui as
+[variáveis S3 e um exemplo de Job do OpenShift](container/README.md).
 
 ## Compilar e ligar ao cluster
 
@@ -188,9 +202,7 @@ palavra-passe guardada do perfil local.
 | `QQ_CONFIG` | Caminho para o perfil local | `~/.config/qumulo-cli/config.json` |
 | `QQ_TIMEOUT` | Tempo máximo de cada pedido, incluindo a transferência | `30m` |
 
-As variáveis `QQ_*` têm precedência sobre as equivalentes legadas
-`QUMULO_*`, seguidas pelo perfil. Atalhos como `qumulo-cli ls` continuam
-disponíveis para scripts existentes.
+As variáveis `QQ_*` têm precedência sobre os valores do perfil.
 
 ## Manual com exemplos
 
@@ -253,8 +265,6 @@ no mesmo ficheiro remoto.
 Uma transferência interrompida para o cluster com `upload` ou `cp` pode deixar
 o ficheiro remoto vazio ou parcial. Se a transferência falhar após criar uma
 entrada, a CLI preserva a entrada e indica o seu caminho no erro.
-
-O antigo `files rm` foi retirado. Para remover um objeto pelo protocolo S3, use `s3 rm`.
 
 ## Objetos pelo protocolo S3
 
@@ -491,3 +501,14 @@ go vet ./...
 
 Os testes usam um servidor HTTPS simulado. Antes de usar num cluster de
 produção, valide a conectividade e a versão da API no cluster de homologação.
+
+## Contribuir
+
+Consulte o [guia de contribuição](CONTRIBUTING.md) para compilar e testar a
+CLI e enviar PRs à branch `dev`.
+
+## Licença
+
+A Qumulo CLI é distribuída sob a [GNU GPL v3](LICENSE). O código-fonte de
+cada versão e os scripts de compilação estão disponíveis na tag
+correspondente nas [releases do GitHub](https://github.com/alexeiev/qumulo-cli/releases).

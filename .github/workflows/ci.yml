@@ -2,6 +2,7 @@ name: CI e release
 
 on:
   pull_request:
+    branches: [main, dev]
   push:
     branches: ['**']
     tags: ['v*.*.*']
@@ -49,12 +50,62 @@ jobs:
           cd dist
           sha256sum --check checksums.txt
 
+      - name: Executar o binário de teste
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+        run: |
+          tar -xzf "dist/qumulo-cli-$RELEASE_TAG-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/qumulo-cli" --help
+          "$RUNNER_TEMP/qumulo-cli" --version
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-assets
           path: dist/
           if-no-files-found: error
           overwrite: true
+
+  lint:
+    name: Golangci-lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validar o diff do PR
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --check "$PR_BASE" HEAD
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        with:
+          version: v2.16.0
+          args: --new-from-rev=${{ github.event.pull_request.base.sha }}
+
+  vulnerabilities:
+    name: Govulncheck
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Auditar vulnerabilidades alcançáveis
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   install:
     name: Instalar em ${{ matrix.runner }}
@@ -79,6 +130,17 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
         run: python3 scripts/test-install.py "$RELEASE_TAG" dist --system
+
+      - name: Validar a imagem Linux com UID arbitrário
+        if: runner.os == 'Linux'
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+        run: |
+          docker buildx build --file container/Dockerfile --load --build-arg "RELEASE_TAG=$RELEASE_TAG" \
+            --tag "qumulo-cli-ci:$RELEASE_TAG" .
+          version=$(docker run --rm --read-only --user 1001230000:0 \
+            "qumulo-cli-ci:$RELEASE_TAG" --version)
+          test "$version" = "${RELEASE_TAG#v}"
 
   publish:
     name: Publicar GitHub Release
@@ -105,4 +167,61 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes --title "Qumulo CLI $GITHUB_REF_NAME" \
             "qumulo-cli-$GITHUB_REF_NAME"-{linux,darwin}-{amd64,arm64}.tar.gz \
-            checksums.txt install.sh
+            checksums.txt install.sh LICENSE
+
+  publish-container:
+    name: Publicar imagem e documentação no Docker Hub
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: dockerhub-${{ github.ref }}
+    env:
+      DOCKERHUB_REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validar destino e preparar a descrição
+        run: |
+          if [[ ! "$DOCKERHUB_REPOSITORY" =~ ^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9._-]*$ ]]; then
+            echo "::error::Defina DOCKERHUB_REPOSITORY no formato namespace/repositório."
+            exit 1
+          fi
+          sed "s#docker.io/ceievfa/qumulo-cli#docker.io/$DOCKERHUB_REPOSITORY#g" \
+            container/README.md > "${RUNNER_TEMP}/dockerhub-overview.md"
+          test -s "${RUNNER_TEMP}/dockerhub-overview.md"
+
+      - name: Obter e verificar os assets da release desta tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir dist \
+            --pattern "qumulo-cli-$GITHUB_REF_NAME-*.tar.gz" \
+            --pattern checksums.txt --pattern install.sh --pattern LICENSE
+          cd dist
+          sha256sum --strict --check checksums.txt
+
+      - name: Construir e publicar a imagem
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure os secrets DOCKERHUB_USERNAME e DOCKERHUB_TOKEN."
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker buildx create --name release --driver docker-container
+          docker buildx build --file container/Dockerfile --builder release --platform linux/amd64,linux/arm64 --push \
+            --build-arg "RELEASE_TAG=$GITHUB_REF_NAME" \
+            --tag "docker.io/$DOCKERHUB_REPOSITORY:$GITHUB_REF_NAME" .
+
+      - name: Atualizar a página da imagem
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.DOCKERHUB_REPOSITORY }}
+          readme-filepath: ${{ runner.temp }}/dockerhub-overview.md

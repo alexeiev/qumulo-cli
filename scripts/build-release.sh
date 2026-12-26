@@ -26,15 +26,15 @@ for os in linux darwin; do
     done
 done
 
-cp install.sh "$scratch/install.sh"
+cp install.sh LICENSE "$scratch/"
 (
     cd "$scratch"
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum qumulo-cli-*.tar.gz install.sh
+        sha256sum qumulo-cli-*.tar.gz install.sh LICENSE
     else
-        shasum -a 256 qumulo-cli-*.tar.gz install.sh
+        shasum -a 256 qumulo-cli-*.tar.gz install.sh LICENSE
     fi
 ) > "$scratch/checksums.txt"
 
 mkdir -- "$destination"
-mv -- "$scratch"/qumulo-cli-*.tar.gz "$scratch/checksums.txt" "$scratch/install.sh" "$destination/"
+mv -- "$scratch"/qumulo-cli-*.tar.gz "$scratch/checksums.txt" "$scratch/install.sh" "$scratch/LICENSE" "$destination/"
