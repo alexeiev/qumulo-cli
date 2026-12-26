@@ -80,6 +80,104 @@ bash scripts/build-release.sh v9.8.7 dist-simulada
 python3 scripts/test-install.py v9.8.7 dist-simulada
 ```
 
+<!-- dockerhub:start -->
+## Qumulo CLI em container
+
+A imagem usa Red Hat UBI 9 Minimal e executa `qumulo-cli` como entrypoint.
+Está disponível para Linux AMD64 e ARM64 com a mesma tag da
+[release no GitHub](https://github.com/alexeiev/qumulo-cli/releases).
+Nos exemplos, use a tag que pretende executar e o nome do repositório no Docker Hub.
+
+### Aceder ao S3 do Qumulo
+
+| Variável | Valor |
+| --- | --- |
+| `QQ_S3_ENDPOINT` | Endpoint HTTPS do S3, por exemplo `https://qumulo.example.org:9000`. |
+| `QQ_S3_ACCESS_KEY_ID` | ID da chave S3 do Qumulo. |
+| `QQ_S3_SECRET_ACCESS_KEY` | Segredo da chave S3 do Qumulo. Obrigatório em execução sem terminal. |
+| `QQ_S3_REGION` | Região da assinatura S3. Opcional, com padrão `local`. |
+
+Forneça estas variáveis num ficheiro local `qumulo-s3.env` protegido, com uma
+entrada `NOME=valor` por linha. Use uma identidade com autorização para ler
+o objeto no Qumulo. A listagem também exige autorização para listar o bucket.
+
+```sh
+docker run --rm --env-file qumulo-s3.env \
+  docker.io/namespace/qumulo-cli:vX.Y.Z s3 ls s3://meu-bucket/relatorios/
+```
+
+Para confiar numa CA privada, monte um bundle PEM de CAs confiáveis e aponte
+`SSL_CERT_FILE` para o caminho do ficheiro dentro do container.
+
+### Download num Job do OpenShift
+
+Crie o Secret no mesmo projeto do Job. O exemplo grava o ficheiro num PVC
+existente chamado `qumulo-downloads`. O volume deve permitir escrita ao UID
+atribuído pelo OpenShift.
+
+```sh
+oc create secret generic qumulo-s3 --from-env-file=qumulo-s3.env
+```
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qumulo-download
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: qumulo-cli
+          image: docker.io/namespace/qumulo-cli:vX.Y.Z
+          args: ["s3", "download", "s3://meu-bucket/relatorios/relatorio.pdf", "/dados/relatorio.pdf"]
+          envFrom:
+            - secretRef:
+                name: qumulo-s3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: dados
+              mountPath: /dados
+      volumes:
+        - name: dados
+          persistentVolumeClaim:
+            claimName: qumulo-downloads
+```
+
+Guarde o manifesto como `qumulo-job.yaml` e execute:
+
+```sh
+oc apply -f qumulo-job.yaml
+oc logs -f job/qumulo-download
+```
+<!-- dockerhub:end -->
+
+### Configurar a publicação no Docker Hub
+
+Crie o repositório de imagens no Docker Hub. Em **Settings → Secrets and variables
+→ Actions** no GitHub, configure:
+
+- A variável `DOCKERHUB_REPOSITORY` com o nome no formato `namespace/qumulo-cli`.
+- O secret `DOCKERHUB_USERNAME` com a conta com acesso ao repositório de imagens.
+- O secret `DOCKERHUB_TOKEN` com um token pessoal do Docker Hub com escopo
+  **Read, Write, Delete**, exigido pela [ação que atualiza a descrição](https://github.com/peter-evans/dockerhub-description).
+  Para repositórios de uma organização, a conta precisa de permissão de
+  administração nesse repositório para atualizar a descrição.
+
+Após a publicação de cada GitHub Release, o CI descarrega os assets da mesma tag,
+verifica os checksums, publica a imagem com essa tag e sincroniza esta secção
+do README com a página do Docker Hub. Se apenas a publicação no Docker Hub
+falhar, repita o job que falhou usando **Re-run failed jobs**.
+
 ## Compilar e ligar ao cluster
 
 Requer Go 1.27.5 ou posterior e Make. Na raiz do projeto:
