@@ -30,10 +30,12 @@ func TestUpdatePreservesExecutableUntilValidated(t *testing.T) {
 		name, tag, answer, wantOutput, validationError string
 		metadataOnly, corrupt, invalidArchive          bool
 		unsupportedOS, missingAsset                    bool
+		updated                                        bool
 		payload                                        []byte
 	}{
 		{name: "recusada", tag: "v1.10.0", answer: "n\n", metadataOnly: true, wantOutput: "Atualização cancelada."},
-		{name: "EOF sem confirmação", tag: "v1.10.0", answer: "s", metadataOnly: true, wantOutput: "Atualização cancelada."},
+		{name: "EOF sem confirmação", tag: "v1.10.0", metadataOnly: true, wantOutput: "Atualização cancelada."},
+		{name: "aceite sem quebra de linha", tag: "v1.10.0", answer: "s", updated: true, payload: newBinary, wantOutput: "atualizada para 1.10.0"},
 		{name: "já atualizada", tag: "v1.9.4", metadataOnly: true, wantOutput: "Nenhuma atualização disponível."},
 		{name: "versão instalada superior", tag: "v1.9.3", metadataOnly: true, wantOutput: "Nenhuma atualização disponível."},
 		{name: "tag instável", tag: "v1.10.0-rc.1", metadataOnly: true, validationError: "tag inválida"},
@@ -42,7 +44,7 @@ func TestUpdatePreservesExecutableUntilValidated(t *testing.T) {
 		{name: "checksum divergente", tag: "v1.10.0", answer: "s\n", corrupt: true, validationError: "SHA-256 divergente"},
 		{name: "arquivo inválido com checksum correto", tag: "v1.10.0", answer: "s\n", invalidArchive: true, validationError: "extrair o binário"},
 		{name: "binário com outra versão", tag: "v1.10.0", answer: "s\n", payload: oldBinary, validationError: "não corresponde à versão"},
-		{name: "aceite", tag: "v1.10.0", answer: "S\n", payload: newBinary, wantOutput: "atualizada para 1.10.0"},
+		{name: "aceite", tag: "v1.10.0", answer: "S\n", updated: true, payload: newBinary, wantOutput: "atualizada para 1.10.0"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -113,7 +115,7 @@ func TestUpdatePreservesExecutableUntilValidated(t *testing.T) {
 				t.Fatalf("saída: %q, devia incluir %q", &out, scenario.wantOutput)
 			}
 			wantBinary := oldBinary
-			if scenario.name == "aceite" {
+			if scenario.updated {
 				wantBinary = newBinary
 			}
 			actual, err := os.ReadFile(link)

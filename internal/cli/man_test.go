@@ -3,6 +3,9 @@ package cli
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -52,6 +55,34 @@ func TestManCoversCatalog(t *testing.T) {
 		if !covered[path] {
 			t.Errorf("manual sem exemplo para %q", path)
 		}
+	}
+}
+
+func TestManPagerDoesNotRetryAfterStart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("o teste usa scripts POSIX")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for name, content := range map[string]string{
+		"less": "#!/bin/sh\n/bin/cat\nexit 1\n",
+		"more": "#!/bin/sh\necho 'paginador inesperado'\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := os.CreateTemp(dir, "manual-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = out.Close() }()
+	if !showWithPager("manual\n", out) {
+		t.Fatal("o paginador arrancou, mas o manual seria impresso novamente")
+	}
+	content, err := os.ReadFile(out.Name())
+	if err != nil || string(content) != "manual\n" {
+		t.Fatalf("saída do paginador: %q (%v)", content, err)
 	}
 }
 

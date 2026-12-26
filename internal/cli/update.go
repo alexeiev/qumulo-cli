@@ -149,9 +149,9 @@ func compareVersionPart(a, b string) int {
 
 func updateArchitecture(ctx context.Context) (string, error) {
 	arch := runtime.GOARCH
-	command := exec.CommandContext(ctx, "uname", "-r")
+	command, arg := "uname", "-r"
 	if runtime.GOOS == "darwin" {
-		command = exec.CommandContext(ctx, "sw_vers", "-productVersion")
+		command, arg = "sw_vers", "-productVersion"
 		if arch == "amd64" {
 			arm64, err := exec.CommandContext(ctx, "sysctl", "-n", "hw.optional.arm64").Output()
 			if err == nil && strings.TrimSpace(string(arm64)) == "1" {
@@ -162,7 +162,7 @@ func updateArchitecture(ctx context.Context) (string, error) {
 	if arch != "amd64" && arch != "arm64" {
 		return "", fmt.Errorf("arquitetura incompatível: %s. Suportadas: AMD64 e ARM64", arch)
 	}
-	value, err := command.Output()
+	value, err := exec.CommandContext(ctx, command, arg).Output()
 	if err != nil {
 		return "", fmt.Errorf("detetar a versão do sistema operativo: %w", err)
 	}

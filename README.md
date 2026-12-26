@@ -45,7 +45,7 @@ seguem o Go 1.27.
 
 Execute `qumulo-cli update` para comparar a versão em uso com a última release
 estável do projeto. Se houver uma versão mais recente, confirme com `s` ou `sim`
-para instalar. Enter ou o fim da entrada cancelam a atualização.
+para instalar. Uma resposta vazia cancela a atualização.
 As compilações locais de desenvolvimento identificam-se como `dev`.
 Para usar `update`, instale primeiro uma release.
 
