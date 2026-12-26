@@ -1,5 +1,6 @@
 # Qumulo CLI
 
+[![Licença GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![CI](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-ceievfa%2Fqumulo--cli-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/ceievfa/qumulo-cli)
 
@@ -39,10 +40,11 @@ seguem o Go 1.27.
 
 ## CI e contrato de distribuição
 
-A CI corre em pull requests, pushes para ramos e pushes de tags `v*.*.*`.
+A CI corre em pull requests para `dev` e `main`, pushes para ramos e pushes de tags `v*.*.*`.
 Executa `go test -race -count=1 ./...` e `go vet ./...`, gera os assets
 e testa a instalação em Linux e macOS, cada um em AMD64 e ARM64. Os
-testes usam HTTPS local e dispensam credenciais de cluster.
+testes usam HTTPS local e dispensam credenciais de cluster. Para PRs, a CI
+também valida o diff e corre Golangci-lint, Govulncheck e CodeQL.
 
 Para publicar, substitua `vX.Y.Z` pela versão a publicar e `COMMIT` pela
 referência de um commit integrado no ramo padrão.
@@ -64,8 +66,9 @@ precisa de estar disponível publicamente para a instalação por curl.
 | `qumulo-cli-vX.Y.Z-linux-arm64.tar.gz` | Linux ARM64 |
 | `qumulo-cli-vX.Y.Z-darwin-amd64.tar.gz` | macOS Intel |
 | `qumulo-cli-vX.Y.Z-darwin-arm64.tar.gz` | macOS Apple Silicon |
-| `checksums.txt` | SHA-256 dos quatro arquivos e de `install.sh`. Uma linha por ficheiro, com 64 dígitos hexadecimais minúsculos, dois espaços e o nome do asset. |
+| `checksums.txt` | SHA-256 dos quatro arquivos, de `install.sh` e de `LICENSE`. Uma linha por ficheiro, com 64 dígitos hexadecimais minúsculos, dois espaços e o nome do asset. |
 | `install.sh` | Instalador Bash desta release |
+| `LICENSE` | Texto da licença GNU GPL v3 |
 
 Cada `.tar.gz` contém um único executável `qumulo-cli` na raiz.
 `qumulo-cli --version` devolve `X.Y.Z`, sem o prefixo `v`. A versão estável
@@ -495,3 +498,14 @@ go vet ./...
 
 Os testes usam um servidor HTTPS simulado. Antes de usar num cluster de
 produção, valide a conectividade e a versão da API no cluster de homologação.
+
+## Contribuir
+
+Consulte o [guia de contribuição](CONTRIBUTING.md) para compilar e testar a
+CLI e enviar PRs à branch `dev`.
+
+## Licença
+
+A Qumulo CLI é distribuída sob a [GNU GPL v3](LICENSE). O código-fonte de
+cada versão e os scripts de compilação estão disponíveis na tag
+correspondente nas [releases do GitHub](https://github.com/alexeiev/qumulo-cli/releases).

@@ -76,3 +76,10 @@ Guarde o manifesto como `qumulo-job.yaml` e execute:
 oc apply -f qumulo-job.yaml
 oc logs -f job/qumulo-download
 ```
+
+## Licença e código-fonte
+
+A Qumulo CLI é distribuída sob a GNU GPL v3. Consulte a
+[release correspondente à tag da imagem](https://github.com/alexeiev/qumulo-cli/releases)
+para obter o código-fonte e os scripts de build. A licença está incluída na
+imagem em `/usr/share/licenses/qumulo-cli/LICENSE`.

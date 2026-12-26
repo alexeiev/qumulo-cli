@@ -2,3 +2,4 @@
 !dist/
 !dist/qumulo-cli-*-linux-amd64.tar.gz
 !dist/qumulo-cli-*-linux-arm64.tar.gz
+!dist/LICENSE
