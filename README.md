@@ -237,6 +237,8 @@ As variáveis `QQ_*` têm precedência sobre os valores do perfil.
 
 ```sh
 qumulo-cli man
+qumulo-cli man files cp
+qumulo-cli man admin bucket-access grant
 ```
 
 ## Autocomplete

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUpdatePreservesExecutableUntilValidated(t *testing.T) {
@@ -79,6 +80,14 @@ func TestUpdatePreservesExecutableUntilValidated(t *testing.T) {
 			var requested []string
 			client := &http.Client{Transport: updateTestTransport(func(req *http.Request) (*http.Response, error) {
 				requested = append(requested, req.URL.String())
+				wantTimeout := 2 * time.Minute
+				if req.URL.String() == baseURL+asset {
+					wantTimeout = 30 * time.Minute
+				}
+				deadline, ok := req.Context().Deadline()
+				if remaining := time.Until(deadline); !ok || remaining > wantTimeout || remaining < wantTimeout-time.Second {
+					t.Fatalf("prazo de %s: %v, esperado: %v", req.URL, remaining, wantTimeout)
+				}
 				var reply []byte
 				status := http.StatusOK
 				switch req.URL.String() {

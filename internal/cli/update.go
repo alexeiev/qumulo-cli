@@ -31,6 +31,8 @@ const (
 	updateAssetURL  = "https://github.com/alexeiev/qumulo-cli/releases/download/"
 	maxReleaseBytes = 1 << 20
 	maxBinaryBytes  = 128 << 20
+	metadataTimeout = 2 * time.Minute
+	archiveTimeout  = 30 * time.Minute
 )
 
 var (
@@ -49,7 +51,6 @@ func runUpdate(ctx context.Context, in *os.File, out io.Writer) error {
 
 func updateHTTPClient() *http.Client {
 	return &http.Client{
-		Timeout: 2 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" || len(via) > 5 {
 				return errors.New("redirecionamento de atualização inválido")
@@ -66,7 +67,7 @@ func updateCLI(ctx context.Context, client *http.Client, current string, executa
 	if !stableVersion.MatchString(current) {
 		return fmt.Errorf("versão instalada inválida: %q", current)
 	}
-	body, err := fetchUpdate(ctx, client, latestUpdateURL, maxReleaseBytes)
+	body, err := fetchUpdate(ctx, client, latestUpdateURL, maxReleaseBytes, metadataTimeout)
 	if err != nil {
 		return fmt.Errorf("consultar a última release estável: %w", err)
 	}
@@ -116,7 +117,7 @@ func updateCLI(ctx context.Context, client *http.Client, current string, executa
 	}
 	asset := fmt.Sprintf("qumulo-cli-%s-%s-%s.tar.gz", release.Tag, runtime.GOOS, arch)
 	baseURL := updateAssetURL + release.Tag + "/"
-	manifest, err := fetchUpdate(ctx, client, baseURL+"checksums.txt", maxReleaseBytes)
+	manifest, err := fetchUpdate(ctx, client, baseURL+"checksums.txt", maxReleaseBytes, metadataTimeout)
 	if err != nil {
 		return fmt.Errorf("descarregar checksums.txt: %w", err)
 	}
@@ -124,7 +125,7 @@ func updateCLI(ctx context.Context, client *http.Client, current string, executa
 	if err != nil {
 		return err
 	}
-	archive, err := fetchUpdate(ctx, client, baseURL+asset, maxBinaryBytes)
+	archive, err := fetchUpdate(ctx, client, baseURL+asset, maxBinaryBytes, archiveTimeout)
 	if err != nil {
 		return fmt.Errorf("descarregar %s: %w", asset, err)
 	}
@@ -178,7 +179,9 @@ func updateArchitecture(ctx context.Context) (string, error) {
 	return arch, nil
 }
 
-func fetchUpdate(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
+func fetchUpdate(ctx context.Context, client *http.Client, url string, limit int64, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err

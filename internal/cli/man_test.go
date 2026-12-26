@@ -77,8 +77,8 @@ func TestManPagerDoesNotRetryAfterStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = out.Close() }()
-	if !showWithPager("manual\n", out) {
-		t.Fatal("o paginador arrancou, mas o manual seria impresso novamente")
+	if started, err := showWithPager("manual\n", out); !started || err == nil {
+		t.Fatalf("paginador iniciado: %v, erro: %v", started, err)
 	}
 	content, err := os.ReadFile(out.Name())
 	if err != nil || string(content) != "manual\n" {
@@ -170,8 +170,20 @@ func TestManOutputAndHelp(t *testing.T) {
 	if err := Run(t.Context(), []string{"man"}, nil, &out, io.Discard); err != nil || out.String() != manual {
 		t.Fatalf("man devolveu %v, %q", err, out.String())
 	}
-	if err := Run(t.Context(), []string{"man", "files"}, nil, io.Discard, io.Discard); err == nil {
-		t.Fatal("man não deve aceitar argumentos")
+	for _, path := range []string{"files", "files cp", "admin bucket-access grant"} {
+		var page bytes.Buffer
+		args := append([]string{"man"}, strings.Fields(path)...)
+		if err := Run(t.Context(), args, nil, &page, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		for _, expected := range []string{"Uso:", "Exemplos", "qumulo-cli " + path + " "} {
+			if !strings.Contains(page.String(), expected) {
+				t.Errorf("man %s: falta %q", path, expected)
+			}
+		}
+	}
+	if err := Run(t.Context(), []string{"man", "files", "inexistente"}, nil, io.Discard, io.Discard); err == nil {
+		t.Fatal("man aceitou um comando desconhecido")
 	}
 	var help bytes.Buffer
 	if err := Run(t.Context(), nil, nil, &help, io.Discard); err != nil || !strings.Contains(help.String(), "man ") {
