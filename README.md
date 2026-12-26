@@ -1,6 +1,8 @@
 # Qumulo CLI
 
+[![Última release](https://img.shields.io/github/v/release/alexeiev/qumulo-cli?label=version&color=blue)](https://github.com/alexeiev/qumulo-cli/releases/latest)
 [![Licença GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+[![Versão do Go](https://img.shields.io/github/go-mod/go-version/alexeiev/qumulo-cli)](go.mod)
 [![CI](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/alexeiev/qumulo-cli/actions/workflows/ci.yml)
 [![Downloads das releases](https://img.shields.io/github/downloads/alexeiev/qumulo-cli/total?color=orange)](https://github.com/alexeiev/qumulo-cli/releases)
 [![Pulls do Docker Hub](https://img.shields.io/docker/pulls/ceievfa/qumulo-cli?label=Docker%20Hub%20pulls&logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/ceievfa/qumulo-cli)
