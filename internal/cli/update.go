@@ -134,7 +134,8 @@ func updateCLI(ctx context.Context, client *http.Client, current string, executa
 	if err := replaceExecutable(ctx, target, current, latest, archive); err != nil {
 		return fmt.Errorf("atualizar %q: %w", target, err)
 	}
-	fmt.Fprintf(out, "Qumulo CLI atualizada para %s em %s.\n", latest, target)
+	// The executable has already been replaced, even if stdout is closed.
+	_, _ = fmt.Fprintf(out, "Qumulo CLI atualizada para %s em %s.\n", latest, target)
 	return nil
 }
 
@@ -186,7 +187,7 @@ func fetchUpdate(ctx context.Context, client *http.Client, url string, limit int
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GitHub devolveu HTTP %d", response.StatusCode)
 	}
@@ -220,7 +221,7 @@ func replaceExecutable(ctx context.Context, target, current, latest string, arch
 	if err != nil {
 		return err
 	}
-	defer installed.Close()
+	defer func() { _ = installed.Close() }()
 	// Other update processes lock the same inode. Check the path again before renaming.
 	if err := syscall.Flock(int(installed.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return fmt.Errorf("bloquear o executável para atualização: %w", err)
@@ -240,8 +241,10 @@ func replaceExecutable(ctx context.Context, target, current, latest string, arch
 	if err != nil {
 		return err
 	}
-	defer os.Remove(staged.Name())
-	defer staged.Close()
+	defer func() {
+		_ = staged.Close()
+		_ = os.Remove(staged.Name())
+	}()
 	if err := extractUpdate(staged, archive); err != nil {
 		return fmt.Errorf("extrair o binário: %w", err)
 	}
@@ -299,7 +302,7 @@ func extractUpdate(out io.Writer, archive []byte) error {
 	if err != nil {
 		return err
 	}
-	defer compressed.Close()
+	defer func() { _ = compressed.Close() }()
 	entries := tar.NewReader(compressed)
 	header, err := entries.Next()
 	if err != nil {
