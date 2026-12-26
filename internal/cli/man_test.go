@@ -6,148 +6,148 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"qumulo-cli/internal/qumulo"
 )
 
-func TestManCatalogMatchesExamples(t *testing.T) {
-	seen := map[string]bool{}
-	for _, entry := range manCatalog() {
-		if seen[entry.path] {
-			t.Errorf("entrada duplicada: %s", entry.path)
+// manExamples extracts "qumulo-cli ..." examples from the manual.
+func manExamples(t *testing.T) []string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := Run(t.Context(), []string{"man"}, nil, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var examples []string
+	for _, line := range strings.Split(out.String(), "\n") {
+		rest, ok := strings.CutPrefix(line, "  qumulo-cli ")
+		if !ok {
+			continue
 		}
-		seen[entry.path] = true
-		if entry.summary == "" {
-			t.Errorf("%s sem resumo", entry.path)
-		}
-		if entry.leaf && len(manExamples[entry.path]) == 0 {
-			t.Errorf("comando %s sem exemplo", entry.path)
-		}
-		if !entry.leaf && len(manExamples[entry.path]) != 0 {
-			t.Errorf("grupo %s não deve ter exemplos próprios", entry.path)
+		command, _, _ := strings.Cut(rest, "  ")
+		examples = append(examples, strings.TrimSpace(command))
+	}
+	return examples
+}
+
+func TestManCoversCatalog(t *testing.T) {
+	covered := map[string]bool{}
+	for _, example := range manExamples(t) {
+		_, invocation, _ := resolveCommand(strings.Fields(example))
+		covered[invocation] = true
+	}
+	var want []string
+	for _, entry := range rootCommands {
+		want = append(want, entry.name)
+	}
+	want = append(want, "configure list", "configure s3")
+	for _, group := range slices.Concat(commandGroups, adminCommandGroups) {
+		want = append(want, group.name)
+		for _, entry := range group.commands {
+			if findCommandGroup(group.name+" "+entry.name) == nil {
+				want = append(want, group.name+" "+entry.name)
+			}
 		}
 	}
-	for path := range manExamples {
-		if !seen[path] {
-			t.Errorf("exemplos para comando inexistente: %s", path)
-		}
-	}
-	for name := range queries {
-		if !seen["admin "+name] {
-			t.Errorf("consulta %s fora do catálogo", name)
+	for _, path := range want {
+		if !covered[path] {
+			t.Errorf("manual sem exemplo para %q", path)
 		}
 	}
 }
 
 func TestManExamplesAreValid(t *testing.T) {
-	for path, examples := range manExamples {
-		for _, example := range examples {
-			t.Run(example, func(t *testing.T) {
-				fields := strings.Fields(example)
-				if len(fields) < 2 || fields[0] != "qumulo-cli" {
-					t.Fatalf("exemplo deve começar por qumulo-cli: %q", example)
-				}
-				args := fields[1:]
-				command, invocation, rest := resolveCommand(args)
-				if strings.Join(args[:len(args)-len(rest)], " ") != invocation {
-					t.Fatalf("resolução inesperada")
-				}
-				switch command {
-				case "completion":
-					if len(rest) != 1 || !slices.Contains(completionShells, rest[0]) {
-						t.Fatalf("shell inválida: %q", example)
-					}
-					return
-				case "man":
-					var out bytes.Buffer
-					if err := runMan(rest, &out); err != nil {
-						t.Fatal(err)
-					}
-					return
-				}
-				if invocation != path && !(command == "configure" && path == "configure") {
-					if strings.Join(strings.Fields(path), " ") != invocation {
-						t.Fatalf("exemplo de %q resolve para %q", path, invocation)
-					}
-				}
-				flags, opts, _, err := commandFlags(command, invocation)
-				if err != nil {
-					t.Fatal(err)
-				}
-				flags.SetOutput(io.Discard)
-				if err := flags.Parse(rest); err != nil {
-					t.Fatal(err)
-				}
-				operands := flags.Args()
-				if len(operands) < opts.minimum || len(operands) > opts.maximum {
-					t.Fatalf("número de operandos inválido: %q", example)
-				}
-				if err := opts.admin.validate(command, flags); err != nil {
-					t.Fatal(err)
-				}
-				switch command {
-				case "cp", "upload", "download", "s3 upload", "s3 download":
-					if strings.HasPrefix(command, "s3") {
-						return
-					}
-					if _, _, err := transferPaths(command, "/S3Bucket", operands[0], operands[1]); err != nil {
-						t.Fatal(err)
-					}
-				case "api":
-					if err := validateAPI(operands[0], operands[1], opts.dataFile); err != nil {
-						t.Fatal(err)
-					}
-				}
-			})
-		}
+	examples := manExamples(t)
+	if len(examples) == 0 {
+		t.Fatal("manual sem exemplos")
 	}
-}
-
-func TestManOutput(t *testing.T) {
-	var index bytes.Buffer
-	if err := Run(t.Context(), []string{"man"}, nil, &index, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range manCatalog() {
-		if !strings.Contains(index.String(), entry.path) {
-			t.Errorf("índice sem %s", entry.path)
-		}
-		var page bytes.Buffer
-		if err := Run(t.Context(), strings.Fields("man "+entry.path), nil, &page, io.Discard); err != nil {
-			t.Fatalf("man %s: %v", entry.path, err)
-		}
-		if entry.leaf && (!strings.Contains(page.String(), "Uso:") || !strings.Contains(page.String(), "Exemplos:")) {
-			t.Errorf("página incompleta para %s: %s", entry.path, page.String())
-		}
-		for _, example := range manExamples[entry.path] {
-			if !strings.Contains(page.String(), example) {
-				t.Errorf("man %s sem o exemplo %q", entry.path, example)
+	for _, example := range examples {
+		t.Run(example, func(t *testing.T) {
+			args := strings.Fields(example)
+			if args[0] == "<comando>" {
+				return
 			}
-		}
-	}
-	var page bytes.Buffer
-	if err := Run(t.Context(), []string{"man", "admin", "user"}, nil, &page, io.Discard); err != nil || !strings.Contains(page.String(), "admin user create --name ana") {
-		t.Fatalf("grupo sem exemplos: %v, %s", err, page.String())
-	}
-	if err := Run(t.Context(), []string{"man", "nada"}, nil, io.Discard, io.Discard); err == nil {
-		t.Fatal("esperado erro para comando desconhecido")
+			command, invocation, rest := resolveCommand(args)
+			if findCommandGroup(invocation) != nil || command == "completion" || command == "man" {
+				var output bytes.Buffer
+				if err := Run(t.Context(), args, nil, &output, io.Discard); err != nil {
+					t.Fatal(err)
+				}
+				if output.Len() == 0 {
+					t.Fatal("exemplo sem saída")
+				}
+				return
+			}
+			flags, opts, _, err := commandFlags(command, invocation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			flags.SetOutput(io.Discard)
+			if err := flags.Parse(rest); err != nil {
+				t.Fatal(err)
+			}
+			operands := flags.Args()
+			if len(operands) < opts.minimum || len(operands) > opts.maximum {
+				t.Fatalf("número de operandos inválido: %q", example)
+			}
+			if err := opts.admin.validate(command, flags); err != nil {
+				t.Fatal(err)
+			}
+			switch command {
+			case "ls":
+				if len(operands) == 0 {
+					if opts.recursive {
+						t.Fatal("--recursive requer um caminho remoto")
+					}
+				} else if _, err := qumulo.Resolve("/S3Bucket", operands[0], false); err != nil {
+					t.Fatal(err)
+				}
+			case "cp", "upload", "download":
+				if _, _, err := transferPaths(command, "/S3Bucket", operands[0], operands[1]); err != nil {
+					t.Fatal(err)
+				}
+			case "s3 ls":
+				if len(operands) == 1 {
+					if _, _, err := parseS3Location(operands[0], false); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "s3 upload", "s3 download", "s3 rm":
+				location := operands[0]
+				if command == "s3 upload" {
+					if remote(operands[0]) {
+						t.Fatal("a origem do upload deve ser local")
+					}
+					location = operands[1]
+				}
+				if command == "s3 download" && remote(operands[1]) {
+					t.Fatal("o destino do download deve ser local")
+				}
+				if _, _, err := parseS3Location(location, true); err != nil {
+					t.Fatal(err)
+				}
+			case "api":
+				if err := validateAPI(operands[0], operands[1], opts.dataFile); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
-func TestManInHelpAndCompletion(t *testing.T) {
+func TestManOutputAndHelp(t *testing.T) {
+	var out bytes.Buffer
+	if err := Run(t.Context(), []string{"man"}, nil, &out, io.Discard); err != nil || out.String() != manual {
+		t.Fatalf("man devolveu %v, %q", err, out.String())
+	}
+	if err := Run(t.Context(), []string{"man", "files"}, nil, io.Discard, io.Discard); err == nil {
+		t.Fatal("man não deve aceitar argumentos")
+	}
 	var help bytes.Buffer
 	if err := Run(t.Context(), nil, nil, &help, io.Discard); err != nil || !strings.Contains(help.String(), "man ") {
 		t.Fatalf("ajuda sem man: %v", err)
 	}
-	for _, test := range []struct{ input, want string }{
-		{"prefix=ma", "man\n"},
-		{"prefix=fi man", "files\n"},
-		{"prefix=c man files", "cp\n"},
-		{"prefix=u man admin", "user\n"},
-		{"prefix=cr man admin user", "create\n"},
-	} {
-		var out bytes.Buffer
-		args := append([]string{"__complete"}, strings.Fields(test.input)...)
-		if err := Run(t.Context(), args, nil, &out, io.Discard); err != nil || out.String() != test.want {
-			t.Errorf("%s: %q, %v (esperado %q)", test.input, out.String(), err, test.want)
-		}
+	var complete bytes.Buffer
+	if err := Run(t.Context(), []string{"__complete", "prefix=ma"}, nil, &complete, io.Discard); err != nil || complete.String() != "man\n" {
+		t.Fatalf("completion sem man: %v, %q", err, complete.String())
 	}
 }

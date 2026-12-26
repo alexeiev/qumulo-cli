@@ -129,6 +129,7 @@ func TestHeadlessAuthentication(t *testing.T) {
 			env := map[string]string{
 				child: "1", "QQ_CONFIG": file, "QQ_SERVER": host, "QQ_PORT": port, "QQ_USER": "operator", "QQ_CA": ca,
 				"QQ_TIMEOUT": "3s", "QUMULO_TIMEOUT": "invalid",
+				"GOCOVERDIR": dir,
 			}
 			maps.Copy(env, test.env)
 			cmd.Env = make([]string, 0, len(env))
