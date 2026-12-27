@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -147,72 +146,25 @@ AUTOCOMPLETE E MANUAL
   qumulo-cli completion fish               Escreve o script para fish
   qumulo-cli completion powershell         Escreve o script para PowerShell
   qumulo-cli man                           Exibe este manual
-  qumulo-cli <comando> --help              Ajuda detalhada de um comando
+  qumulo-cli <comando> -h                  Sintaxe e opções de um comando
 `
 
 func runMan(args []string, out io.Writer) error {
-	if len(args) == 1 && helpRequested(args[0]) {
-		_, err := fmt.Fprintln(out, "Exibe o manual completo ou a ajuda e os exemplos de um comando.\n\nUso: qumulo-cli man [comando [subcomando]]")
-		return err
-	}
 	if len(args) != 0 {
-		return printCommandManual(args, out)
+		return fmt.Errorf("uso: qumulo-cli man (sem argumentos). Para ajuda de um comando, use qumulo-cli <comando> -h")
 	}
 	if file, ok := out.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
-		if started, err := showWithPager(manual, file); started {
-			return err
-		}
+		return showWithLess(manual, file)
 	}
 	_, err := io.WriteString(out, manual)
 	return err
 }
 
-func printCommandManual(args []string, out io.Writer) error {
-	path := strings.Join(args, " ")
-	group := findCommandGroup(path) != nil
-	var examples []string
-	for line := range strings.SplitSeq(manual, "\n") {
-		example, ok := strings.CutPrefix(line, "  qumulo-cli ")
-		if !ok {
-			continue
-		}
-		example, _, _ = strings.Cut(example, "  ")
-		words := strings.Fields(example)
-		if len(words) == 0 || words[0] == "<comando>" {
-			continue
-		}
-		_, invocation, _ := resolveCommand(words)
-		if invocation == path || group && strings.HasPrefix(invocation, path+" ") {
-			examples = append(examples, "  qumulo-cli "+example)
-		}
+func showWithLess(content string, out *os.File) error {
+	cmd := exec.Command("less", "-R")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(content), out, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("o paginador less falhou: %w. Para ler diretamente, use qumulo-cli man | cat", err)
 	}
-	if len(examples) == 0 {
-		return fmt.Errorf("comando desconhecido no manual: %q", path)
-	}
-	help := append(append([]string(nil), args...), "--help")
-	if err := Run(context.Background(), help, nil, out, io.Discard); err != nil {
-		return err
-	}
-	_, err := fmt.Fprintln(out, "\nExemplos\n"+strings.Join(examples, "\n"))
-	return err
-}
-
-// showWithPager tries the next pager only if the previous one could not start.
-func showWithPager(content string, out *os.File) (bool, error) {
-	for _, pager := range [][]string{{"less", "-R"}, {"more"}} {
-		path, err := exec.LookPath(pager[0])
-		if err != nil {
-			continue
-		}
-		cmd := exec.Command(path, pager[1:]...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(content), out, os.Stderr
-		if err := cmd.Start(); err != nil {
-			continue
-		}
-		if err := cmd.Wait(); err != nil {
-			return true, fmt.Errorf("o paginador %s falhou: %w. Para ler diretamente, use qumulo-cli man | cat", pager[0], err)
-		}
-		return true, nil
-	}
-	return false, nil
+	return nil
 }

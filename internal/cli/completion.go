@@ -111,6 +111,9 @@ func completionCandidates(words []string, prefix string) []completionCandidate {
 		return candidates
 	}
 	command, invocation, remaining := resolveCommand(words)
+	if command == "man" {
+		return nil
+	}
 	if group := findCommandGroup(invocation); group != nil {
 		if len(remaining) != 0 {
 			return nil
