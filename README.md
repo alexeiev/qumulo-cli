@@ -105,7 +105,8 @@ python3 scripts/test-install.py v9.8.7 dist-simulada
 ## Executar em container
 
 A imagem Red Hat UBI 9 Minimal usa `qumulo-cli` como entrypoint e segue a tag
-da release para Linux AMD64 e ARM64. O guia da imagem inclui as
+da release para Linux AMD64 e ARM64. No Docker Hub, `latest` aponta para a
+versão estável mais alta. O guia da imagem inclui as
 [variáveis S3 e um exemplo de Job do OpenShift](container/README.md).
 
 Com Docker Buildx, gere uma imagem local para a plataforma do Docker:
