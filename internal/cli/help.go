@@ -31,19 +31,6 @@ var commandGroups = []commandGroup{
 	}},
 	{"files", "Listar e transferir ficheiros pela API", []commandHelp{
 		{"ls", "Listar diretórios ou ficheiros pela API", "Usa a API de ficheiros do Qumulo. Sem caminho, lista os diretórios na raiz configurada. Com um caminho s3://, lista o conteúdo do diretório remoto."},
-		{"cp", "Copiar um ficheiro pela API", `Copia um ficheiro por vez. Pelo menos um dos caminhos deve ser remoto.
-Entre dois caminhos remotos, a cópia usa espaço temporário local.
-
-` + transferRemotePathHelp + `
-Para manter o nome num destino remoto, termine o endereço com /.
-O diretório remoto de destino deve existir.
-
-Exemplos
-  qumulo-cli files cp ./sonda.txt s3://s3-teste/subdir/
-  qumulo-cli files cp s3://s3-teste/subdir/sonda.txt ./sonda.txt
-  qumulo-cli files cp s3://s3-teste/sonda.txt s3://arquivo/copia.txt
-
-` + interruptedRemoteTransfer},
 		{"upload", "Enviar um ficheiro local pela API", `Envia um ficheiro por vez.
 
 ` + transferRemotePathHelp + `
@@ -143,7 +130,7 @@ func resolveCommand(args []string) (command, invocation string, remaining []stri
 		}
 		command = group.commands[index].name
 		invocation += " " + command
-		if strings.Contains(group.name, " ") || group.name == "s3" {
+		if strings.Contains(group.name, " ") || group.name == "files" || group.name == "s3" {
 			command = invocation
 		}
 		remaining = remaining[1:]
@@ -165,7 +152,7 @@ func lookupHelp(command string) commandHelp {
 	}
 	for _, group := range commandGroups {
 		for _, entry := range group.commands {
-			if (group.name != "s3" && entry.name == command) || group.name+" "+entry.name == command {
+			if (group.name != "files" && group.name != "s3" && entry.name == command) || group.name+" "+entry.name == command {
 				return entry
 			}
 		}
