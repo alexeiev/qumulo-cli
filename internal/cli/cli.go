@@ -24,7 +24,7 @@ import (
 )
 
 // Release builds set version from the Git tag via the Go linker.
-var version = "0.2.1"
+var version = "dev"
 
 const interruptedRemoteTransfer = "Uma transferência interrompida para o cluster pode deixar o ficheiro remoto vazio ou parcial."
 
@@ -90,6 +90,9 @@ func Run(ctx context.Context, args []string, in *os.File, out, errOut io.Writer)
 	}
 	if err := opts.admin.validate(command, flags); err != nil {
 		return err
+	}
+	if command == "update" {
+		return runUpdate(ctx, in, out)
 	}
 
 	file, privateDir, err := profilePath()

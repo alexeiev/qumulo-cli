@@ -138,7 +138,15 @@ def run_checks(tag, assets, root, release, system_install):
         assert archive.getnames() == ["qumulo-cli"]
         expected_binary = archive.extractfile("qumulo-cli").read()
     assert binary.read_bytes() == expected_binary
-    assert subprocess.check_output([binary, "--version"], text=True).strip() == tag[1:]
+    cli_env = {"HOME": str(home), "PATH": os.defpath}
+
+    def cli(*args):
+        return subprocess.check_output([binary, *args], env=cli_env, text=True, timeout=10)
+
+    assert cli("--version").strip() == tag[1:]
+    assert "qumulo-cli update" in cli("man")
+    assert "Uso: qumulo-cli update" in cli("update", "--help")
+    assert cli("__complete", "prefix=upd") == "update\n"
 
     destination = root / "diretório alternativo"
     requests = install(f"--version={tag}", "--dir", str(destination))
@@ -151,9 +159,11 @@ def run_checks(tag, assets, root, release, system_install):
 
     release.corrupted_asset = filename
     install(expected_error="SHA-256 divergente")
+    assert binary.read_bytes() == expected_binary
     release.corrupted_asset = None
     release.missing_asset = filename
     install(expected_error="Falha ao descarregar")
+    assert binary.read_bytes() == expected_binary
     release.missing_asset = None
 
     if os_name == "darwin":
@@ -163,6 +173,7 @@ def run_checks(tag, assets, root, release, system_install):
     assert requests == [], requests
     requests = install(expected_error="Arquitetura incompatível", TEST_ARCH="i686")
     assert requests == [], requests
+    assert binary.read_bytes() == expected_binary
 
     wrong_tag = "v0.0.1" if tag == "v0.0.0" else "v0.0.0"
     wrong_assets = root / "wrong-assets"

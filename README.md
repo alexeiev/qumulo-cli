@@ -41,6 +41,20 @@ confirmar que corre no sistema e corresponde à tag. Os requisitos de sistema
 seguem o Go 1.27.
 [Go em Linux](https://go.dev/wiki/Linux) · [Go 1.27 em macOS](https://go.dev/doc/go1.27#darwin)
 
+## Atualizar a CLI
+
+Execute `qumulo-cli update` para comparar a versão em uso com a última release
+estável do projeto. Se houver uma versão mais recente, confirme com `s` ou `sim`
+para instalar. Uma resposta vazia cancela a atualização.
+As compilações locais de desenvolvimento identificam-se como `dev`.
+Para usar `update`, instale primeiro uma release.
+
+O comando usa o executável em uso como destino, incluindo instalações em
+diretórios personalizados. Valida o SHA-256 e a versão do binário descarregado
+antes da substituição atómica. Se a atualização falhar, pode voltar a executar
+o executável anterior. Se o diretório exigir permissões de administrador,
+execute o comando com `sudo` e o caminho completo do executável.
+
 ## CI e contrato de distribuição
 
 A CI corre em pull requests para `dev` e `main`, pushes para ramos e pushes de tags `v*.*.*`.
@@ -93,6 +107,18 @@ python3 scripts/test-install.py v9.8.7 dist-simulada
 A imagem Red Hat UBI 9 Minimal usa `qumulo-cli` como entrypoint e segue a tag
 da release para Linux AMD64 e ARM64. O guia da imagem inclui as
 [variáveis S3 e um exemplo de Job do OpenShift](container/README.md).
+
+Com Docker Buildx, gere uma imagem local para a plataforma do Docker:
+
+```sh
+make image RELEASE_TAG=v9.8.7
+docker run --rm qumulo-cli:v9.8.7 --version
+```
+
+O binário devolve `9.8.7`. Use `IMAGE_NAME` para definir outro nome de imagem.
+A tag é local ao Docker. O comando `update` consulta a release estável no
+GitHub. Para testar uma atualização simulada, execute
+`go test ./internal/cli -run TestUpdatePreservesExecutableUntilValidated`.
 
 ## Compilar e ligar ao cluster
 
@@ -206,13 +232,16 @@ As variáveis `QQ_*` têm precedência sobre os valores do perfil.
 
 ## Manual com exemplos
 
-`man` lista todos os comandos e mostra sintaxe, opções e exemplos válidos.
-Um grupo, como `files` ou `admin`, mostra os exemplos de todos os subcomandos.
+`qumulo-cli man` abre o manual completo da aplicação no `less`, com explicações
+e exemplos de todos os comandos. O comando é executado sem argumentos.
+Fora de um terminal, escreve o manual na saída padrão.
+
+Use `-h` no subcomando para consultar rapidamente a sintaxe e as opções.
 
 ```sh
 qumulo-cli man
-qumulo-cli man files cp
-qumulo-cli man admin bucket-access
+qumulo-cli files cp -h
+qumulo-cli admin bucket-access grant -h
 ```
 
 ## Autocomplete

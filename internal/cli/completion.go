@@ -110,10 +110,10 @@ func completionCandidates(words []string, prefix string) []completionCandidate {
 		}
 		return candidates
 	}
-	if words[0] == "man" {
-		return manCompletionCandidates(words[1:], prefix)
-	}
 	command, invocation, remaining := resolveCommand(words)
+	if command == "man" {
+		return nil
+	}
 	if group := findCommandGroup(invocation); group != nil {
 		if len(remaining) != 0 {
 			return nil
@@ -154,29 +154,4 @@ func completionCandidates(words []string, prefix string) []completionCandidate {
 		}
 	})
 	return help
-}
-
-// manCompletionCandidates suggests the next word of a catalog path.
-func manCompletionCandidates(words []string, prefix string) []completionCandidate {
-	if strings.HasPrefix(prefix, "-") {
-		if len(words) == 0 {
-			return []completionCandidate{{"--help", "Mostrar a ajuda"}, {"-h", "Mostrar a ajuda"}}
-		}
-		return nil
-	}
-	parent := strings.Join(words, " ")
-	var candidates []completionCandidate
-	for _, entry := range manCatalog() {
-		name := entry.path
-		if parent != "" {
-			var ok bool
-			if name, ok = strings.CutPrefix(name, parent+" "); !ok {
-				continue
-			}
-		}
-		if !strings.Contains(name, " ") {
-			candidates = append(candidates, completionCandidate{name, entry.summary})
-		}
-	}
-	return candidates
 }
