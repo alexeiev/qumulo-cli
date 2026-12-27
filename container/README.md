@@ -3,6 +3,8 @@
 A imagem usa Red Hat UBI 9 Minimal e executa `qumulo-cli` como entrypoint.
 Está disponível para Linux AMD64 e ARM64 com a mesma tag da
 [release no GitHub](https://github.com/alexeiev/qumulo-cli/releases).
+A tag `latest` aponta para a versão estável mais alta. Em Jobs e outras
+automações, fixe uma tag `vX.Y.Z` para controlar quando a versão muda.
 Nos exemplos, use a tag que pretende executar e o nome do repositório no Docker Hub.
 
 ## Aceder ao S3 do Qumulo
