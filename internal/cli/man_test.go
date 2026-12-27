@@ -132,7 +132,7 @@ func TestManExamplesAreValid(t *testing.T) {
 				} else if _, err := qumulo.Resolve("/S3Bucket", operands[0], false); err != nil {
 					t.Fatal(err)
 				}
-			case "cp", "upload", "download":
+			case "upload", "download":
 				if _, _, err := transferPaths(command, "/S3Bucket", operands[0], operands[1]); err != nil {
 					t.Fatal(err)
 				}
@@ -170,13 +170,13 @@ func TestManOutputAndHelp(t *testing.T) {
 	if err := Run(t.Context(), []string{"man"}, nil, &out, io.Discard); err != nil || out.String() != manual {
 		t.Fatalf("man devolveu %v, %q", err, out.String())
 	}
-	for _, path := range []string{"files", "files cp", "admin bucket-access grant", "-h", "--help"} {
+	for _, path := range []string{"files", "files upload", "admin bucket-access grant", "-h", "--help"} {
 		args := append([]string{"man"}, strings.Fields(path)...)
 		if err := Run(t.Context(), args, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "sem argumentos") {
 			t.Errorf("man %s: erro inesperado: %v", path, err)
 		}
 	}
-	for _, path := range []string{"files cp", "admin bucket-access grant"} {
+	for _, path := range []string{"files upload", "admin bucket-access grant"} {
 		var page bytes.Buffer
 		args := append(strings.Fields(path), "-h")
 		if err := Run(t.Context(), args, nil, &page, io.Discard); err != nil {

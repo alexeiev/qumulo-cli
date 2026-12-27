@@ -167,7 +167,7 @@ func Run(ctx context.Context, args []string, in *os.File, out, errOut io.Writer)
 		if len(operands) > 0 {
 			source, err = qumulo.Resolve(root, operands[0], false)
 		}
-	case "upload", "download", "cp":
+	case "upload", "download":
 		source, dest, err = transferPaths(command, root, operands[0], operands[1])
 	case "api":
 		err = validateAPI(operands[0], operands[1], opts.dataFile)
@@ -219,15 +219,12 @@ func Run(ctx context.Context, args []string, in *os.File, out, errOut io.Writer)
 		return list(ctx, client, out, source, len(operands) == 0, opts.recursive)
 	case "admin user create", "admin bucket create", "admin access-key create", "admin bucket-access grant", "admin bucket-access acl":
 		return opts.admin.run(ctx, command, client, out)
-	case "cp", "upload", "download":
+	case "upload", "download":
 		var size int64
-		switch {
-		case remote(operands[0]) && remote(operands[1]):
-			size, err = copyRemote(ctx, client, source, dest, opts.force)
-		case remote(operands[0]):
-			size, err = download(ctx, client, source, dest, opts.force)
-		default:
+		if command == "upload" {
 			size, err = upload(ctx, client, source, dest, opts.force)
+		} else {
+			size, err = download(ctx, client, source, dest, opts.force)
 		}
 		if err != nil {
 			return err
@@ -273,8 +270,7 @@ func remote(value string) bool { return strings.HasPrefix(value, "s3://") }
 
 func transferPaths(command, root, source, dest string) (string, string, error) {
 	srcRemote, dstRemote := remote(source), remote(dest)
-	if !srcRemote && !dstRemote || command == "upload" && (srcRemote || !dstRemote) ||
-		command == "download" && (!srcRemote || dstRemote) {
+	if srcRemote != (command == "download") || dstRemote != (command == "upload") {
 		return "", "", fmt.Errorf("origem e destino incompatíveis com %s. Caminhos remotos usam s3://", command)
 	}
 	name := filepath.Base(source)

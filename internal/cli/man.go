@@ -55,10 +55,6 @@ FICHEIROS PELA API (files)
   qumulo-cli files ls                      Lista os diretórios na raiz configurada
   qumulo-cli files ls s3://s3-teste/subdir --recursive
                                            Lista um diretório e os subdiretórios
-  qumulo-cli files cp ./sonda.txt s3://s3-teste/subdir/
-                                           Copia para o cluster mantendo o nome
-  qumulo-cli files cp s3://s3-teste/sonda.txt s3://arquivo/copia.txt --force
-                                           Copia entre dois caminhos remotos
   qumulo-cli files upload ./sonda.txt s3://s3-teste/sonda.txt
                                            Envia com outro nome
   qumulo-cli files upload ./sonda.txt s3://s3-teste/subdir/

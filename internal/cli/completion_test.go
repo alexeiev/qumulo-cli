@@ -19,7 +19,7 @@ func TestCompletionCandidates(t *testing.T) {
 		{"prefix=l files", "ls\n"},
 		{"prefix=--r files ls", "--recursive\n"},
 		{"prefix=-r files ls", "-r\n"},
-		{"prefix=--f files cp", "--force\n"},
+		{"prefix=--f files upload", "--force\n"},
 		{"prefix=--f files ls", ""},
 		{"prefix=--f files rm --", ""},
 		{"prefix=--b admin bucket-access grant", "--bucket\n"},

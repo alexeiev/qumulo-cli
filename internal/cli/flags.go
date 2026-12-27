@@ -36,7 +36,7 @@ func commandFlags(command, invocation string) (*pflag.FlagSet, *commandOptions, 
 	case "ls":
 		flags.BoolVarP(&opts.recursive, "recursive", "r", false, "Listar subdiretórios")
 		opts.maximum, usage = 1, invocation+" [s3://bucket/diretório]"
-	case "cp", "upload", "download":
+	case "upload", "download":
 		flags.BoolVarP(&opts.force, "force", "f", false, "Substituir um ficheiro existente")
 		opts.minimum, opts.maximum, usage = 2, 2, invocation+" ORIGEM DESTINO"
 		if command == "upload" {

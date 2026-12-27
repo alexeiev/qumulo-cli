@@ -240,7 +240,7 @@ Use `-h` no subcomando para consultar rapidamente a sintaxe e as opções.
 
 ```sh
 qumulo-cli man
-qumulo-cli files cp -h
+qumulo-cli files upload -h
 qumulo-cli admin bucket-access grant -h
 ```
 
@@ -272,26 +272,22 @@ qumulo-cli files ls
 qumulo-cli files ls --recursive 's3://projetos/relatórios'
 qumulo-cli files upload './relatório.pdf' 's3://projetos/relatórios/'
 qumulo-cli files download 's3://projetos/relatórios/relatório.pdf' './downloads/relatório.pdf'
-qumulo-cli files cp 's3://projetos/relatórios/relatório.pdf' 's3://arquivo/relatório.pdf'
 ```
 
-`ls`, `upload`, `download` e `cp` mapeiam `s3://bucket/ficheiro` para
+`ls`, `upload` e `download` mapeiam `s3://bucket/ficheiro` para
 `$QQ_ROOT/bucket/ficheiro` pela API de ficheiros. `ls` sem argumentos
 mostra os diretórios dessa raiz. `admin buckets` consulta o cadastro real de
 buckets S3, que pode apontar para diretórios fora da raiz.
 
-Cada chamada de `upload` ou `cp` transfere um ficheiro. Para manter o nome
-quando o destino é remoto, termine o endereço com `/`. O diretório remoto
-de destino deve existir. Use `qumulo-cli files upload --help` ou
-`qumulo-cli files cp --help` para ver exemplos.
+Cada chamada de `upload` ou `download` transfere um ficheiro. Para manter o
+nome no `upload`, termine o endereço com `/`. O diretório remoto de destino
+deve existir. Use `qumulo-cli files upload --help` para ver exemplos.
 
 As listagens percorrem todas as páginas. O download só publica o ficheiro local
-depois de concluir a transferência e confirmar o tamanho. A cópia entre
-dois caminhos remotos usa espaço temporário local equivalente ao tamanho
-do ficheiro. `--force` permite substituir destinos. Um upload forçado escreve
-no mesmo ficheiro remoto.
+depois de concluir a transferência e confirmar o tamanho. `--force`
+permite substituir destinos. Um upload forçado escreve no mesmo ficheiro remoto.
 
-Uma transferência interrompida para o cluster com `upload` ou `cp` pode deixar
+Uma transferência interrompida para o cluster com `upload` pode deixar
 o ficheiro remoto vazio ou parcial. Se a transferência falhar após criar uma
 entrada, a CLI preserva a entrada e indica o seu caminho no erro.
 

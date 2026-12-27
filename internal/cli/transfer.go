@@ -152,22 +152,6 @@ func checkLocalDestination(dest string, force bool) error {
 	return nil
 }
 
-func copyRemote(ctx context.Context, client *qumulo.Client, source, dest string, force bool) (int64, error) {
-	if source == dest {
-		return 0, errors.New("origem e destino são o mesmo ficheiro")
-	}
-	dir, err := os.MkdirTemp("", "qumulo-copy-*")
-	if err != nil {
-		return 0, err
-	}
-	defer os.RemoveAll(dir)
-	local := filepath.Join(dir, "object")
-	if _, err := download(ctx, client, source, local, false); err != nil {
-		return 0, err
-	}
-	return upload(ctx, client, local, dest, force)
-}
-
 func list(ctx context.Context, client *qumulo.Client, out io.Writer, dir string, buckets, recursive bool) error {
 	pending := []string{dir}
 	for len(pending) > 0 {

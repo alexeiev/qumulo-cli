@@ -289,16 +289,20 @@ func TestCLIThroughHTTPS(t *testing.T) {
 	call(`criar o ficheiro remoto "/S3Bucket/S3Bucket/bucket/sonda.txt": Qumulo HTTP 404`,
 		"files", "upload", local, "s3://S3Bucket/bucket/sonda.txt")
 	call("", "upload", local, "s3://bucket/")
-	call("já existe", "cp", local, "s3://bucket/relatório #1.txt")
+	call("já existe", "upload", local, "s3://bucket/relatório #1.txt")
 	if err := os.WriteFile(local, []byte("replaced"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	call("", "upload", local, "s3:////bucket", "--force")
-	call("", "cp", "s3://bucket/relatório #1.txt", "s3://bucket/copy.txt")
+	call("", "upload", local, "s3://bucket/copy.txt")
+	call("origem e destino incompatíveis com upload", "upload", "s3://bucket/copy.txt", "s3://bucket/outra.txt")
+	call("origem e destino incompatíveis com download", "download", "s3://bucket/copy.txt", "s3://bucket/outra.txt")
+	call(`subcomando desconhecido "cp"`, "files", "cp", local, "s3://bucket/outra.txt")
+	call(`comando desconhecido "cp"`, "cp", local, "s3://bucket/outra.txt")
 	dest := filepath.Join(dir, "download.txt")
 	call("", "download", "s3://bucket/copy.txt", dest)
 	call("já existe", "download", "s3://bucket/copy.txt", dest)
-	t.Run("download e cp para link de diretório", func(t *testing.T) {
+	t.Run("download para link de diretório", func(t *testing.T) {
 		target := t.TempDir()
 		link := filepath.Join(dir, "download-dir")
 		if err := os.Symlink(target, link); err != nil {
@@ -311,14 +315,14 @@ func TestCLIThroughHTTPS(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Join(target, "copy.txt")); err != nil || string(data) != "replaced" {
 			t.Fatalf("download no diretório apontado pelo link: %q, %v", data, err)
 		}
-		runCLI(t, "", "cp", "s3://bucket/relatório #1.txt", link)
+		runCLI(t, "", "download", "s3://bucket/relatório #1.txt", link)
 		if data, err := os.ReadFile(filepath.Join(target, filepath.Base(local))); err != nil || string(data) != "replaced" {
-			t.Fatalf("cp no diretório apontado pelo link: %q, %v", data, err)
+			t.Fatalf("download no diretório apontado pelo link: %q, %v", data, err)
 		}
 		if err := os.Symlink(dest, filepath.Join(target, "final-link.txt")); err != nil {
 			t.Fatal(err)
 		}
-		runCLI(t, "destino local não é um ficheiro regular", "cp", "s3://bucket/copy.txt", filepath.Join(link, "final-link.txt"), "-f")
+		runCLI(t, "destino local não é um ficheiro regular", "download", "s3://bucket/copy.txt", filepath.Join(link, "final-link.txt"), "-f")
 	})
 	mu.Lock()
 	shortRead = true
@@ -527,8 +531,8 @@ func TestCommandHelp(t *testing.T) {
 		{[]string{"files", "upload", "--help"}, interruptedRemoteTransfer, "Chamar a API REST"},
 		{[]string{"files", "upload", "-h"}, "FICHEIRO_LOCAL s3://BUCKET[/DESTINO]", "ORIGEM DESTINO"},
 		{[]string{"files", "upload", "-h"}, "O diretório remoto de destino deve existir.", "Chamar a API REST"},
-		{[]string{"files", "cp", "-h"}, interruptedRemoteTransfer, "Chamar a API REST"},
-		{[]string{"files", "cp", "-h"}, "s3://s3-teste/sonda.txt aponta para /S3Bucket/s3-teste/sonda.txt.", "Chamar a API REST"},
+		{[]string{"files", "download", "-h"}, "A origem deve ser um ficheiro remoto em s3://.", "Chamar a API REST"},
+		{[]string{"files", "upload", "-h"}, "s3://s3-teste/sonda.txt aponta para /S3Bucket/s3-teste/sonda.txt.", "Chamar a API REST"},
 		{[]string{"auth", "login", "-h"}, "qumulo-cli auth login", "Chamar a API REST"},
 		{[]string{"admin", "-h"}, "Listar recursos\n  cluster        Listar a configuração do cluster", "Consultar a configuração do cluster"},
 		{[]string{"admin", "-h"}, "Gerir recursos e acessos\n  user", "Subcomandos:"},
