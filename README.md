@@ -7,8 +7,8 @@
 [![Downloads das releases](https://img.shields.io/github/downloads/alexeiev/qumulo-cli/total?color=orange)](https://github.com/alexeiev/qumulo-cli/releases)
 [![Pulls do Docker Hub](https://img.shields.io/docker/pulls/ceievfa/qumulo-cli?label=Docker%20Hub%20pulls&logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/ceievfa/qumulo-cli)
 
-CLI em Go para gerir ficheiros e consultar um cluster Qumulo Core por HTTPS.
-Inclui os comandos do script Python e acesso direto à API REST para administrar
+CLI em Go para gerir e consultar um cluster Qumulo Core por HTTPS (API).
+Inclui comandos do Administração, gestão de ficheiros e acesso direto à API REST para administrar
 recursos adicionais.
 
 ## Instalar a partir de uma release
