@@ -33,13 +33,13 @@ func commandFlags(command, invocation string) (*pflag.FlagSet, *commandOptions, 
 	case "configure list", "configure s3", "logout", "login", "update":
 	case "admin user create", "admin bucket create", "admin access-key create", "admin bucket-access grant", "admin bucket-access acl":
 		usage = opts.admin.registerFlags(command, flags)
-	case "ls":
+	case "files ls":
 		flags.BoolVarP(&opts.recursive, "recursive", "r", false, "Listar subdiretórios")
 		opts.maximum, usage = 1, invocation+" [s3://bucket/diretório]"
-	case "upload", "download":
+	case "files upload", "files download":
 		flags.BoolVarP(&opts.force, "force", "f", false, "Substituir um ficheiro existente")
 		opts.minimum, opts.maximum, usage = 2, 2, invocation+" ORIGEM DESTINO"
-		if command == "upload" {
+		if command == "files upload" {
 			usage = invocation + " FICHEIRO_LOCAL s3://BUCKET[/DESTINO]"
 		}
 	case "s3 ls":

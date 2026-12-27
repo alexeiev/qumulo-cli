@@ -21,6 +21,7 @@ func TestCompletionCandidates(t *testing.T) {
 		{"prefix=-r files ls", "-r\n"},
 		{"prefix=--f files upload", "--force\n"},
 		{"prefix=--f files ls", ""},
+		{"prefix=--f upload", ""},
 		{"prefix=--f files rm --", ""},
 		{"prefix=--b admin bucket-access grant", "--bucket\n"},
 		{"prefix=po completion", "powershell\n"},

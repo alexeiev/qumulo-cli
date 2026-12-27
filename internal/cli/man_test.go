@@ -124,7 +124,7 @@ func TestManExamplesAreValid(t *testing.T) {
 				t.Fatal(err)
 			}
 			switch command {
-			case "ls":
+			case "files ls":
 				if len(operands) == 0 {
 					if opts.recursive {
 						t.Fatal("--recursive requer um caminho remoto")
@@ -132,7 +132,7 @@ func TestManExamplesAreValid(t *testing.T) {
 				} else if _, err := qumulo.Resolve("/S3Bucket", operands[0], false); err != nil {
 					t.Fatal(err)
 				}
-			case "upload", "download":
+			case "files upload", "files download":
 				if _, _, err := transferPaths(command, "/S3Bucket", operands[0], operands[1]); err != nil {
 					t.Fatal(err)
 				}

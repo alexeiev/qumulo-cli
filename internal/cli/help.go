@@ -130,7 +130,7 @@ func resolveCommand(args []string) (command, invocation string, remaining []stri
 		}
 		command = group.commands[index].name
 		invocation += " " + command
-		if strings.Contains(group.name, " ") || group.name == "s3" {
+		if strings.Contains(group.name, " ") || group.name == "files" || group.name == "s3" {
 			command = invocation
 		}
 		remaining = remaining[1:]
@@ -152,7 +152,7 @@ func lookupHelp(command string) commandHelp {
 	}
 	for _, group := range commandGroups {
 		for _, entry := range group.commands {
-			if (group.name != "s3" && entry.name == command) || group.name+" "+entry.name == command {
+			if (group.name != "files" && group.name != "s3" && entry.name == command) || group.name+" "+entry.name == command {
 				return entry
 			}
 		}
