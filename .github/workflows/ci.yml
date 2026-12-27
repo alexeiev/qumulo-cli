@@ -218,6 +218,24 @@ jobs:
             --build-arg "RELEASE_TAG=$GITHUB_REF_NAME" \
             --tag "docker.io/$DOCKERHUB_REPOSITORY:$GITHUB_REF_NAME" .
 
+      - name: Apontar latest para a versão mais alta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Uma correção de uma linha antiga ou uma repetição do job não pode recuar a latest.
+          highest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [[ "$GITHUB_REF_NAME" != "$highest" ]]; then
+            echo "::notice::A latest não foi alterada: $highest é mais recente do que $GITHUB_REF_NAME."
+            exit 0
+          fi
+          # Copia o índice publicado, com AMD64 e ARM64, sem reconstruir a imagem.
+          docker buildx imagetools create \
+            --tag "docker.io/$DOCKERHUB_REPOSITORY:latest" \
+            "docker.io/$DOCKERHUB_REPOSITORY:$GITHUB_REF_NAME"
+
       - name: Atualizar a página da imagem
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
