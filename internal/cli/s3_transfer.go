@@ -305,6 +305,10 @@ func confirmS3Removal(in io.Reader, out io.Writer, address, endpoint string) (bo
 	if _, err := fmt.Fprintf(out, "Remover %q em %s? [s/N]: ", address, endpoint); err != nil {
 		return false, err
 	}
+	return readConfirmation(in)
+}
+
+func readConfirmation(in io.Reader) (bool, error) {
 	answer, err := bufio.NewReader(in).ReadString('\n')
 	if errors.Is(err, io.EOF) {
 		return false, nil

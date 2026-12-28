@@ -218,7 +218,7 @@ func Run(ctx context.Context, args []string, in *os.File, out, errOut io.Writer)
 	case "files ls":
 		return list(ctx, client, out, source, len(operands) == 0, opts.recursive)
 	case "admin user create", "admin bucket create", "admin access-key create", "admin bucket-access grant", "admin bucket-access acl":
-		return opts.admin.run(ctx, command, client, out)
+		return opts.admin.run(ctx, command, client, in, out, errOut)
 	case "files upload", "files download":
 		var size int64
 		if command == "files upload" {
