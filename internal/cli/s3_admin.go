@@ -6,18 +6,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"strings"
 
 	"github.com/spf13/pflag"
+	"golang.org/x/term"
 
 	"qumulo-cli/internal/qumulo"
 )
 
 type s3AdminOptions struct {
-	user, bucket, role, inherit, permissions string
-	name, group, root                        string
-	apply, createPath, exclusiveEdit         bool
+	user, bucket, inherit, permissions             string
+	name, group, root                              string
+	apply, createPath, createPolicy, exclusiveEdit bool
 }
 
 func (opts *s3AdminOptions) registerFlags(command string, flags *pflag.FlagSet) string {
@@ -38,12 +40,12 @@ func (opts *s3AdminOptions) registerFlags(command string, flags *pflag.FlagSet) 
 		return usage
 	}
 	flags.StringVar(&opts.bucket, "bucket", "", "Nome do bucket S3 registado")
-	flags.StringVar(&opts.role, "role", "", "Acesso read ou read-write")
-	flags.StringVar(&opts.permissions, "permissions", "", "Letras combináveis: r lista e lê objetos, w envia objetos, d remove objetos")
-	usage += " --bucket NOME (--permissions r|w|d|rw|rd|wd|rwd ou --role read|read-write)"
+	flags.StringVar(&opts.permissions, "permissions", "", "Letras combináveis: r lista e lê objetos, w envia objetos (incluindo multipart), d remove objetos")
+	usage += " --bucket NOME --permissions r|w|d|rw|rd|wd|rwd"
 	if command == "admin bucket-access grant" {
 		flags.BoolVar(&opts.exclusiveEdit, "exclusive-policy-edit", false, "Autorizar PUT sem ETag quando nenhum outro operador ou processo puder editar esta política")
-		usage += " [--exclusive-policy-edit]"
+		flags.BoolVar(&opts.createPolicy, "create-policy", false, "Criar a política inicial sem abrir o prompt se o bucket ainda não tiver uma. Os outros utilizadores perdem o acesso S3 implícito")
+		usage += " [--create-policy] [--exclusive-policy-edit]"
 	}
 	if command == "admin bucket-access acl" {
 		flags.BoolVar(&opts.apply, "apply", false, "Aplicar a ACE mostrada no diagnóstico")
@@ -84,15 +86,8 @@ func (opts s3AdminOptions) validate(command string, flags *pflag.FlagSet) error 
 	if !qumulo.ValidName(opts.bucket) || strings.TrimSpace(opts.bucket) != opts.bucket {
 		return errors.New("indique um nome de bucket válido em --bucket")
 	}
-	if flags.Changed("permissions") {
-		if flags.Changed("role") {
-			return errors.New("use apenas uma opção entre --permissions e --role")
-		}
-		if _, err := qumulo.ParseBucketPermissions(opts.permissions); err != nil {
-			return err
-		}
-	} else if opts.role != "read" && opts.role != "read-write" {
-		return errors.New("indique --permissions ou use --role read ou read-write")
+	if _, err := qumulo.ParseBucketPermissions(opts.permissions); err != nil {
+		return err
 	}
 	if command == "admin bucket-access acl" {
 		if opts.apply && !flags.Changed("inherit") {
@@ -105,7 +100,7 @@ func (opts s3AdminOptions) validate(command string, flags *pflag.FlagSet) error 
 	return nil
 }
 
-func (opts s3AdminOptions) run(ctx context.Context, command string, client *qumulo.Client, out io.Writer) error {
+func (opts s3AdminOptions) run(ctx context.Context, command string, client *qumulo.Client, in *os.File, out, errOut io.Writer) error {
 	switch command {
 	case "admin user create":
 		if err := client.CreateLocalUser(ctx, opts.name, opts.group); err != nil {
@@ -130,7 +125,10 @@ func (opts s3AdminOptions) run(ctx context.Context, command string, client *qumu
 		}
 		return nil
 	case "admin bucket-access grant":
-		changed, err := client.GrantBucketAccess(ctx, opts.bucket, opts.user, opts.selection(), opts.exclusiveEdit)
+		changed, err := client.GrantBucketAccess(ctx, opts.bucket, opts.user, opts.permissions, opts.exclusiveEdit)
+		if errors.Is(err, qumulo.ErrNoBucketPolicy) {
+			return opts.createBucketPolicy(ctx, client, in, out, errOut)
+		}
 		if err != nil {
 			return err
 		}
@@ -139,28 +137,54 @@ func (opts s3AdminOptions) run(ctx context.Context, command string, client *qumu
 			return err
 		}
 		_, err = fmt.Fprintf(out, "Política do bucket %q atualizada para %s (%s). A ACL do sistema de ficheiros também se aplica.\n",
-			opts.bucket, opts.user, opts.selection())
+			opts.bucket, opts.user, opts.permissions)
 		return err
 	default:
 		return opts.bucketACL(ctx, client, out)
 	}
 }
 
-func (opts s3AdminOptions) selection() string {
-	if opts.permissions != "" {
-		return opts.permissions
+func (opts s3AdminOptions) createBucketPolicy(ctx context.Context, client *qumulo.Client, in *os.File, out, errOut io.Writer) error {
+	if !opts.createPolicy {
+		if in == nil || !term.IsTerminal(int(in.Fd())) {
+			return fmt.Errorf("%w. Criar a primeira retira o acesso S3 implícito dos outros utilizadores. Para confirmar sem terminal, acrescente --create-policy", qumulo.ErrNoBucketPolicy)
+		}
+		confirmed, err := confirmBucketPolicy(in, errOut, opts.bucket, opts.user, opts.permissions)
+		if err != nil {
+			return err
+		}
+		if !confirmed {
+			_, err := fmt.Fprintln(errOut, "Operação cancelada. A política do bucket não foi alterada.")
+			return err
+		}
 	}
-	return opts.role
+	if err := client.CreateBucketPolicy(ctx, opts.bucket, opts.user, opts.permissions); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "Política inicial do bucket %q criada para %s (%s). Execute grant para cada um dos outros utilizadores do bucket. A ACL do sistema de ficheiros também se aplica.\n",
+		opts.bucket, opts.user, opts.permissions)
+	return err
+}
+
+func confirmBucketPolicy(in io.Reader, out io.Writer, bucket, user, permissions string) (bool, error) {
+	if _, err := fmt.Fprintf(out, `O bucket %q ainda não tem uma política própria. Neste estado, qualquer utilizador
+S3 autenticado tem acesso, limitado apenas pelas ACLs.
+A política inicial dará acesso só a %s (%s). Os outros utilizadores perdem o
+acesso S3 até receberem o seu próprio grant, salvo o que o RBAC autorizar.
+Criar a política inicial? [s/N]: `, bucket, user, permissions); err != nil {
+		return false, err
+	}
+	return readConfirmation(in)
 }
 
 func (opts s3AdminOptions) bucketACL(ctx context.Context, client *qumulo.Client, out io.Writer) error {
-	plan, err := client.PlanBucketACL(ctx, opts.bucket, opts.user, opts.selection(), opts.inherit)
+	plan, err := client.PlanBucketACL(ctx, opts.bucket, opts.user, opts.permissions, opts.inherit)
 	if err != nil {
 		return err
 	}
 	missing := strings.Join(plan.Missing, ", ")
 	if missing == "" {
-		missing = "nenhum dos direitos do perfil"
+		missing = "nenhum dos direitos pedidos"
 	}
 	scope := "apenas este diretório"
 	if opts.inherit == "descendants" {

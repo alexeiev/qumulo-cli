@@ -391,10 +391,10 @@ Consulte o [guia oficial da API REST](https://docs.qumulo.com/rest-api-guide/).
 
 ```sh
 qumulo-cli admin access-key create --user local:leitor
-qumulo-cli admin bucket-access grant --bucket lab-s3 --user local:leitor --role read
-qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --role read
-qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --role read --inherit descendants
-qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --role read --inherit descendants --apply
+qumulo-cli admin bucket-access grant --bucket lab-s3 --user local:leitor --permissions r
+qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --permissions r
+qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --permissions r --inherit descendants
+qumulo-cli admin bucket-access acl --bucket lab-s3 --user local:leitor --permissions r --inherit descendants --apply
 ```
 
 Para entregar um bucket privado, execute e valide cada passo com a conta de
@@ -419,11 +419,12 @@ gestão do cluster. Neste exemplo, o diretório pai `/S3Bucket` já existe.
 
 `--permissions` aceita `r`, `w`, `d`, `rw`, `rd`, `wd` e `rwd`, em
 qualquer ordem e sem repetir letras. `r` permite listar e ler, `w` permite
-enviar objetos e `d` permite removê-los. Os comandos acrescentam permissões.
+enviar objetos, incluindo uploads multipart, e `d` permite removê-los. Os
+comandos acrescentam permissões.
 Para saber quais já existem, consulte a política, o RBAC e as
 ACLs do cluster. O upload com verificação de existência precisa de leitura
 e pode precisar de listagem. A remoção de diretórios vazios também lista o
-prefixo. Os perfis `--role read` e `--role read-write` continuam disponíveis.
+prefixo.
 
 `access-key create` escreve um único JSON com `access_key_id` e
 `secret_access_key` em stdout. Encaminhe a saída para um destino privado, sem
@@ -433,20 +434,27 @@ segredo só é recuperável na resposta de criação. Para emitir chaves para ou
 utilizador, o endpoint REST exige o privilégio `S3_CREDENTIALS_WRITE`.
 [API de chaves S3](https://docs.qumulo.com/rest-api-guide/s3-server-methods-v1/s3_access-keys.html)
 
-`grant` dá acesso para listar e obter objetos e consultar a localização do
-bucket. `read-write` também permite gravar, eliminar e usar uploads multipart.
-O comando preserva regras existentes e verifica o acesso que o utilizador tem
-por política e RBAC. Se essas permissões já permitem escrita, reveja-as antes
-de pedir `read`. Um `Deny` aplicável impede a concessão, salvo quando o RBAC
+`grant` preserva as regras existentes e verifica o acesso que o utilizador já
+tem por política e RBAC. Conceder `r` não retira uma permissão de escrita
+anterior. Um `Deny` aplicável impede a concessão, salvo quando o RBAC
 autoriza a operação. O operador precisa dos privilégios
 `PRIVILEGE_S3_BUCKETS_READ` e `PRIVILEGE_S3_BUCKETS_WRITE`.
 [Políticas de bucket](https://docs.qumulo.com/administrator-guide/s3-api/managing-access-policies-for-s3-buckets.html)
 
-Use um bucket com política explícita que represente os acessos atuais. Sem
-política, o Core permite operações S3 de objetos a utilizadores autenticados
-sujeitas às permissões do sistema de ficheiros. Adicionar apenas uma regra
-nesse estado mudaria o acesso implícito dos demais utilizadores. Para
-atualizar uma política existente, por padrão a CLI exige um ETag forte e usa `If-Match`.
+Sem política própria, o Core permite operações S3 de objetos a utilizadores
+autenticados, sujeitas às permissões do sistema de ficheiros. Nesse estado,
+`grant` explica o efeito e pede confirmação para criar a política inicial só
+com o acesso pedido. Os outros utilizadores perdem o acesso S3 implícito até
+receberem o seu próprio `grant`. Em automação, confirme com `--create-policy`.
+A CLI só cria a política se a consulta feita antes da gravação confirmar que o
+bucket continua sem uma. Quando o Core omite o ETag, uma política criada por
+outro operador entre essa consulta e a gravação pode ser substituída. O Core
+recusa a política inicial se ela retirar ao operador a capacidade de a gerir.
+Para voltar ao acesso implícito, envie `{}` com
+`qumulo-cli api PUT /v1/s3/buckets/BUCKET/policy --data-file -`.
+[API de políticas de bucket](https://docs.qumulo.com/rest-api-guide/s3-server-methods-v1/s3_buckets_name_policy.html)
+
+Para atualizar uma política existente, por padrão a CLI exige um ETag forte e usa `If-Match`.
 O changelog do Core retira essa precondição da API de políticas na versão
 7.11.0. Se o Core omitir o ETag, a edição exclusiva descrita acima fica
 disponível mediante autorização explícita. Um HTTP 412 indica outra edição. Uma nova
@@ -492,7 +500,7 @@ path-style. As portas padrão de gestão e S3 são 8000 e 9000.
 1. Prepare um bucket descartável autorizado, um objeto de teste e dois
    utilizadores comuns. Dê ao segundo utilizador permissões próprias na política
    explícita. Registe se consegue listar, ler e escrever antes da mudança.
-2. Emita uma chave para o primeiro utilizador, conceda `read` e verifique
+2. Emita uma chave para o primeiro utilizador, conceda `r` e verifique
    a ACL. Para demonstrar que a política limita a escrita, o primeiro
    utilizador deve ter direitos de criação na ACL do diretório de teste e
    nenhum RBAC que autorize escrita S3.
