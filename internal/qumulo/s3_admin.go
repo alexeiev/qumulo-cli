@@ -122,24 +122,13 @@ func ParseBucketPermissions(value string) (string, error) {
 		permissions += string(letter)
 	}
 	if permissions == "" {
-		return "", errors.New("indique --permissions com r, w ou d, ou use --role")
+		return "", errors.New("indique --permissions com r, w ou d, por exemplo rw ou rwd")
 	}
 	return permissions, nil
 }
 
-func bucketPermissions(selection string) (string, error) {
-	switch selection {
-	case "read":
-		return "r", nil
-	case "read-write":
-		return "rwd", nil
-	default:
-		return ParseBucketPermissions(selection)
-	}
-}
-
 func bucketActions(selection string) ([]string, error) {
-	permissions, err := bucketPermissions(selection)
+	permissions, err := ParseBucketPermissions(selection)
 	if err != nil {
 		return nil, err
 	}
@@ -148,13 +137,10 @@ func bucketActions(selection string) ([]string, error) {
 		actions = append(actions, "s3:GetBucketLocation", "s3:GetObject", "s3:ListBucket")
 	}
 	if strings.Contains(permissions, "w") {
-		actions = append(actions, "s3:PutObject")
+		actions = append(actions, "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListBucketMultipartUploads", "s3:ListMultipartUploadParts")
 	}
 	if strings.Contains(permissions, "d") {
 		actions = append(actions, "s3:DeleteObject")
-	}
-	if selection == "read-write" {
-		actions = append(actions, "s3:AbortMultipartUpload", "s3:ListBucketMultipartUploads", "s3:ListMultipartUploadParts")
 	}
 	return actions, nil
 }
@@ -165,8 +151,64 @@ type bucketStatement struct {
 	Action    []string            `json:"Action"`
 }
 
-func (c *Client) GrantBucketAccess(ctx context.Context, bucket, user, role string, exclusiveEdit bool) (bool, error) {
-	actions, err := bucketActions(role)
+func allowStatement(authID string, actions []string) bucketStatement {
+	return bucketStatement{
+		Effect: "Allow", Principal: map[string][]string{"Qumulo": {"auth_id:" + authID}}, Action: actions,
+	}
+}
+
+func bucketPolicyEndpoint(bucket string) string {
+	return S3BucketsEndpoint + url.PathEscape(bucket) + "/policy"
+}
+
+// ErrNoBucketPolicy reports a bucket that still uses the Core's implicit
+// policy, which allows S3 access to every authenticated user.
+var ErrNoBucketPolicy = errors.New("o bucket ainda não tem uma política própria")
+
+// CreateBucketPolicy replaces the implicit policy with one that only allows
+// the given user. It refuses to overwrite a policy that already exists.
+func (c *Client) CreateBucketPolicy(ctx context.Context, bucket, user, permissions string) error {
+	actions, err := bucketActions(permissions)
+	if err != nil {
+		return err
+	}
+	if !ValidName(bucket) {
+		return errors.New("indique um nome de bucket válido")
+	}
+	resolved, err := c.resolveUser(ctx, user)
+	if err != nil {
+		return err
+	}
+	endpoint := bucketPolicyEndpoint(bucket)
+	var current map[string]json.RawMessage
+	headers, err := c.json(ctx, http.MethodGet, endpoint, nil, &current)
+	if err != nil {
+		return fmt.Errorf("consultar política do bucket %q: %w", bucket, err)
+	}
+	if len(current) != 0 {
+		return errors.New("o bucket recebeu uma política durante a operação. Volte a executar o comando")
+	}
+	policy := struct {
+		Version   string            `json:"Version"`
+		Statement []bucketStatement `json:"Statement"`
+	}{"2012-10-17", []bucketStatement{allowStatement(resolved.ID.AuthID, actions)}}
+	// Omit allow-remove-self so the Core rejects a policy that would stop the
+	// operator from managing it.
+	if tags := headers.Values("ETag"); len(tags) == 1 && strongETag.MatchString(tags[0]) {
+		err = c.replaceAdminResource(ctx, endpoint, headers, policy)
+	} else {
+		_, err = c.json(ctx, http.MethodPut, endpoint, policy, nil)
+	}
+	if err != nil {
+		return fmt.Errorf("criar política do bucket %q: %w", bucket, err)
+	}
+	return nil
+}
+
+// GrantBucketAccess adds a rule to an existing policy. It returns
+// ErrNoBucketPolicy when the bucket only has the implicit policy.
+func (c *Client) GrantBucketAccess(ctx context.Context, bucket, user, permissions string, exclusiveEdit bool) (bool, error) {
+	actions, err := bucketActions(permissions)
 	if err != nil {
 		return false, err
 	}
@@ -179,14 +221,14 @@ func (c *Client) GrantBucketAccess(ctx context.Context, bucket, user, role strin
 	}
 	id := identity{AuthID: resolved.ID.AuthID}
 
-	endpoint := S3BucketsEndpoint + url.PathEscape(bucket) + "/policy"
+	endpoint := bucketPolicyEndpoint(bucket)
 	var policy map[string]json.RawMessage
 	headers, err := c.json(ctx, http.MethodGet, endpoint, nil, &policy)
 	if err != nil {
 		return false, fmt.Errorf("consultar política do bucket %q: %w", bucket, err)
 	}
 	if len(policy) == 0 {
-		return false, errors.New("o bucket precisa de uma política explícita que represente os acessos atuais. A política implícita dá acesso S3 aos utilizadores autenticados")
+		return false, ErrNoBucketPolicy
 	}
 
 	// The management API uses Statement. Also preserve the spelling used by
@@ -216,13 +258,6 @@ func (c *Client) GrantBucketAccess(ctx context.Context, bucket, user, role strin
 	}
 	if access.Allowed == nil || access.RBAC == nil || len(access.Rules) != len(statements) {
 		return false, errors.New("o Core devolveu uma explicação incompleta da política")
-	}
-	if role == "read" {
-		for _, action := range slices.Concat(access.Allowed, access.RBAC) {
-			if !strings.HasPrefix(action, "s3:Get") && !strings.HasPrefix(action, "s3:List") {
-				return false, fmt.Errorf("a identidade já tem %s por política ou RBAC. Reveja esse acesso antes de conceder read", action)
-			}
-		}
 	}
 
 	needsGrant := false
@@ -262,9 +297,7 @@ func (c *Client) GrantBucketAccess(ctx context.Context, bucket, user, role strin
 		return false, errors.New("a política mudou durante a consulta. Volte a executar o comando")
 	}
 
-	rule, err := json.Marshal(bucketStatement{
-		Effect: "Allow", Principal: map[string][]string{"Qumulo": {"auth_id:" + id.AuthID}}, Action: actions,
-	})
+	rule, err := json.Marshal(allowStatement(id.AuthID, actions))
 	if err != nil {
 		return false, err
 	}

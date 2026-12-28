@@ -34,8 +34,8 @@ type BucketACLResult struct {
 	Skipped   int
 }
 
-func (c *Client) PlanBucketACL(ctx context.Context, bucket, user, role, inherit string) (BucketACLPlan, error) {
-	permissions, err := bucketPermissions(role)
+func (c *Client) PlanBucketACL(ctx context.Context, bucket, user, selection, inherit string) (BucketACLPlan, error) {
+	permissions, err := ParseBucketPermissions(selection)
 	if err != nil {
 		return BucketACLPlan{}, err
 	}

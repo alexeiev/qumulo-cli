@@ -32,7 +32,7 @@ func TestS3AdminThroughHTTPS(t *testing.T) {
 	coreRevision := "Qumulo Core 7.10.1.2"
 	policyETag := `"policy-1"`
 	policyWrites, aclWrites, keyRequests := 0, 0, 0
-	denyRead, hasWrite, policyConflict, aclConflict, keyError := false, false, false, false, false
+	denyRead, policyConflict, aclConflict, keyError := false, false, false, false
 	hasGroups := true
 
 	run := setupS3AdminTest(t, func(w http.ResponseWriter, r *http.Request) {
@@ -80,8 +80,6 @@ func TestS3AdminThroughHTTPS(t *testing.T) {
 			switch {
 			case denyRead:
 				fmt.Fprint(w, `{"allowed_actions":[],"rbac_allowed_actions":[],"statement_access":[{"allow":false,"actions":["s3:GetObject"]}]}`)
-			case hasWrite:
-				fmt.Fprint(w, `{"allowed_actions":["s3:PutObject"],"rbac_allowed_actions":[],"statement_access":[{"allow":true,"actions":["s3:PutObject"]}]}`)
 			case policyWrites == 0:
 				fmt.Fprint(w, `{"allowed_actions":[],"rbac_allowed_actions":[],"statement_access":[null]}`)
 			default:
@@ -178,17 +176,13 @@ func TestS3AdminThroughHTTPS(t *testing.T) {
 		t.Error("a emissão rejeitada deve ter stdout vazio")
 	}
 
-	grant := []string{"admin", "bucket-access", "grant", "--user", "local:reader", "--bucket", "disposable", "--role", "read"}
+	grant := []string{"admin", "bucket-access", "grant", "--user", "local:reader", "--bucket", "disposable", "--permissions", "r"}
 	mu.Lock()
 	policy = "{}"
 	mu.Unlock()
-	check("política explícita", grant...)
+	check("--create-policy", grant...)
 	mu.Lock()
-	policy, hasWrite = originalPolicy, true
-	mu.Unlock()
-	check("já tem s3:PutObject", grant...)
-	mu.Lock()
-	hasWrite, denyRead = false, true
+	policy, denyRead = originalPolicy, true
 	mu.Unlock()
 	check("Deny aplicável", grant...)
 	mu.Lock()
@@ -212,7 +206,7 @@ func TestS3AdminThroughHTTPS(t *testing.T) {
 	check("", grant...)
 	check("", grant...)
 
-	aclArgs := []string{"admin", "bucket-access", "acl", "--user", "local:reader", "--bucket", "disposable", "--role", "read"}
+	aclArgs := []string{"admin", "bucket-access", "acl", "--user", "local:reader", "--bucket", "disposable", "--permissions", "r"}
 	mu.Lock()
 	hasGroups = false
 	mu.Unlock()
@@ -524,9 +518,10 @@ func TestAdminProvisionAndGrantPermissions(t *testing.T) {
 
 	grant := []string{"admin", "bucket-access", "grant", "--user", "local:simulacao-user", "--bucket", "simulacao-s3"}
 	check("sem repetições", nil, append(grant, "--permissions", "rr")...)
-	check("apenas uma", nil, append(grant, "--permissions", "r", "--role", "read")...)
+	check("indique --permissions", nil, grant...)
+	check("unknown flag: --role", nil, append(grant, "--role", "read")...)
 	read := []string{"s3:GetBucketLocation", "s3:GetObject", "s3:ListBucket"}
-	write := []string{"s3:PutObject"}
+	write := []string{"s3:PutObject", "s3:AbortMultipartUpload", "s3:ListBucketMultipartUploads", "s3:ListMultipartUploadParts"}
 	remove := []string{"s3:DeleteObject"}
 	for _, test := range []struct {
 		permissions string
@@ -562,4 +557,100 @@ func TestAdminProvisionAndGrantPermissions(t *testing.T) {
 		"POST " + policyPath + "/explain-access",
 		"GET " + policyPath,
 	}, append(grant, "--permissions", "r", "--exclusive-policy-edit")...)
+}
+
+func TestGrantCreatesInitialPolicy(t *testing.T) {
+	const policyPath = "/v1/s3/buckets/partilhado/policy"
+	const existing = `{"Statement":[{"Effect":"Allow","Principal":{"Qumulo":["auth_id:52"]},"Action":["s3:*"]}]}`
+	lookup := []string{"POST /v1/identity/expand", "GET " + policyPath}
+	created := slices.Concat(lookup, lookup, []string{"PUT " + policyPath})
+	for _, test := range []struct {
+		name, etag, wantErr string
+		createPolicy, race  bool
+		putStatus           int
+		requests            []string
+	}{
+		{name: "sem confirmação", wantErr: "--create-policy", requests: lookup},
+		{name: "sem ETag", createPolicy: true, requests: created},
+		{name: "com ETag", createPolicy: true, etag: `"vazia"`, requests: created},
+		{name: "política criada entretanto", createPolicy: true, race: true, wantErr: "recebeu uma política", requests: slices.Concat(lookup, lookup)},
+		{name: "conflito de ETag", createPolicy: true, etag: `"vazia"`, putStatus: http.StatusPreconditionFailed, wantErr: "HTTP 412", requests: created},
+		{name: "recusada pelo Core", createPolicy: true, putStatus: http.StatusBadRequest, wantErr: "criar política", requests: created},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var requests []string
+			policy, written, reads := "{}", "", 0
+			run := setupS3AdminTest(t, func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				request := r.Method + " " + r.URL.Path
+				requests = append(requests, request)
+				switch request {
+				case "POST /v1/identity/expand":
+					_, _ = fmt.Fprint(w, `{"type":"USER","id":{"auth_id":"51"}}`)
+				case "GET " + policyPath:
+					if reads++; test.race && reads == 2 {
+						policy = existing
+					}
+					if test.etag != "" {
+						w.Header().Set("ETag", test.etag)
+					}
+					_, _ = fmt.Fprint(w, policy)
+				case "PUT " + policyPath:
+					if r.Header.Get("If-Match") != test.etag || r.URL.RawQuery != "" {
+						t.Error("precondição ou parâmetro inesperado ao criar a política")
+					}
+					if test.putStatus != 0 {
+						w.WriteHeader(test.putStatus)
+						return
+					}
+					var body json.RawMessage
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Error(err)
+					}
+					written = string(body)
+				default:
+					t.Errorf("pedido inesperado: %s", request)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			})
+			args := []string{"admin", "bucket-access", "grant", "--user", "local:ana", "--bucket", "partilhado", "--permissions", "rwd"}
+			if test.createPolicy {
+				args = append(args, "--create-policy")
+			}
+			out, _, err := run(args...)
+			if test.wantErr == "" && err != nil || test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Fatalf("erro %v, esperado %q", err, test.wantErr)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(requests, test.requests) {
+				t.Errorf("pedidos %v, esperados %v", requests, test.requests)
+			}
+			if test.wantErr != "" {
+				if written != "" || out != "" {
+					t.Errorf("escrita %q ou saída %q inesperada após erro", written, out)
+				}
+				return
+			}
+			if !strings.Contains(out, "Política inicial") {
+				t.Errorf("saída inesperada: %s", out)
+			}
+			checkJSONEqual(t, written, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Qumulo":["auth_id:51"]},"Action":["s3:GetBucketLocation","s3:GetObject","s3:ListBucket","s3:PutObject","s3:AbortMultipartUpload","s3:ListBucketMultipartUploads","s3:ListMultipartUploadParts","s3:DeleteObject"]}]}`)
+		})
+	}
+}
+
+func TestConfirmBucketPolicy(t *testing.T) {
+	for input, want := range map[string]bool{"s\n": true, "SIM\n": true, "\n": false, "n\n": false, "": false} {
+		var out bytes.Buffer
+		confirmed, err := confirmBucketPolicy(strings.NewReader(input), &out, "partilhado", "local:ana", "rwd")
+		if err != nil || confirmed != want {
+			t.Errorf("%q: confirmado %t, erro %v", input, confirmed, err)
+		}
+		if !strings.Contains(out.String(), "Os outros utilizadores perdem") || !strings.Contains(out.String(), "local:ana (rwd)") {
+			t.Errorf("aviso incompleto: %s", out.String())
+		}
+	}
 }

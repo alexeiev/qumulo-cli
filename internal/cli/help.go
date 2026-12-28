@@ -66,8 +66,7 @@ Exemplos
 
 const bucketPermissionsHelp = `Use r para listar e ler, w para enviar e d para remover. Escolha r, w, d,
 rw, rd, wd ou rwd, em qualquer ordem e sem repetir letras.
-O papel --role read-write concede leitura, escrita e remoção de objetos.
-Use --permissions rw para conceder leitura e escrita sem conceder remoção.`
+Use rw para conceder leitura e escrita sem conceder remoção.`
 
 var adminCommandGroups = []commandGroup{
 	{"admin user", "Gerir utilizadores locais", []commandHelp{
@@ -80,10 +79,15 @@ var adminCommandGroups = []commandGroup{
 		{"create", "Criar uma chave S3 para um utilizador", "Emite o ID e o segredo em JSON na saída padrão. Guarde o segredo num destino privado. O Core só o devolve na criação."},
 	}},
 	{"admin bucket-access", "Gerir acesso a buckets S3", []commandHelp{
-		{"grant", "Conceder acesso na política do bucket", "Acrescenta permissões à política explícita do bucket.\n\n" + bucketPermissionsHelp + `
+		{"grant", "Conceder acesso na política do bucket", "Acrescenta permissões à política do bucket.\n\n" + bucketPermissionsHelp + `
 
-O papel --role read-write acrescenta ainda as ações multipart
+A letra w inclui as ações multipart, usadas para enviar ficheiros grandes em partes:
 s3:AbortMultipartUpload, s3:ListBucketMultipartUploads e s3:ListMultipartUploadParts.
+
+Um bucket sem política própria aceita qualquer utilizador S3 autenticado. Nesse
+caso, grant pede confirmação para criar a política inicial só com o acesso pedido.
+Os outros utilizadores perdem o acesso S3 até receberem o seu próprio grant.
+Em automação, use --create-policy para confirmar sem prompt.
 
 A operação usa If-Match quando suportado. Sem ETag, --exclusive-policy-edit
 permite gravar apenas quando o operador controla todas as alterações à política.

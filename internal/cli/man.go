@@ -111,14 +111,21 @@ ADMINISTRAÇÃO (gestão de acessos S3)
                                            Emite a chave S3 (segredo só aparece uma vez)
   qumulo-cli admin bucket-access grant --user local:ana --bucket s3-teste --permissions rw
                                            Concede leitura e escrita
-  qumulo-cli admin bucket-access grant --user local:ana --bucket s3-teste --role read
+  qumulo-cli admin bucket-access grant --user local:ana --bucket s3-teste --permissions r
                                            Concede leitura
+  qumulo-cli admin bucket-access grant --user local:ana --bucket s3-teste --permissions rwd --create-policy
+                                           Cria a política inicial sem prompt (automação)
   qumulo-cli admin bucket-access acl --user local:ana --bucket s3-teste --permissions rw
                                            Diagnostica a ACL para leitura e escrita
   qumulo-cli admin bucket-access acl --user local:ana --bucket s3-teste --permissions rw --apply --inherit descendants
                                            Aplica leitura e escrita ao diretório e aos descendentes
 
-  Permissões: r lista e lê, w envia, d remove. Combine r, w e d sem repetir.
+  Permissões: r lista e lê, w envia (incluindo multipart), d remove.
+  Combine r, w e d sem repetir.
+
+  Num bucket sem política própria, grant pede confirmação para criar a
+  primeira. Os outros utilizadores perdem então o acesso S3 implícito e
+  precisam do seu próprio grant.
 
 ` + manSeparator + `
 
